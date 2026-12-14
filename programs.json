@@ -6,8 +6,8 @@
         "gigacode"
       ],
       "icon": "assets/herdr-gigacode/gigacode.svg",
-      "tint": true,
-      "tile": "#087B63",
+      "tint": false,
+      "tile": "#FFFFFF",
       "color": "#FFFFFF"
     }
   }

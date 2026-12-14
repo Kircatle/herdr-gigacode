@@ -55,6 +55,25 @@ class InstallTests(unittest.TestCase):
         subprocess.run(shlex.split(command), cwd=self.home, env=env, check=True,
                        input=b'{"hook_event_name":"SessionStart"}', capture_output=True)
 
+    def test_upgrade_uses_color_and_preserves_custom_icon(self):
+        original = {"icon": "assets/herdr-gigacode/gigacode.svg", "tint": True,
+                    "tile": "#087B63", "run": ["custom"]}
+        self.programs.write_text(json.dumps({"programs": {"gigacode": original}}))
+        self.install("--desktop-only")
+        entry = json.loads(self.programs.read_text())["programs"]["gigacode"]
+        self.assertIs(entry["tint"], False)
+        self.assertEqual(entry["tile"], "#FFFFFF")
+        self.assertEqual(entry["run"], ["custom"])
+        self.assertIn("linearGradient", (self.profile / entry["icon"]).read_text())
+        self.assertIn("up to date", self.install("--desktop-only").stdout)
+
+        original["icon"] = "my-icons/custom.svg"
+        self.programs.write_text(json.dumps({"programs": {"gigacode": original}}))
+        self.install("--desktop-only")
+        custom = json.loads(self.programs.read_text())["programs"]["gigacode"]
+        for key, value in original.items():
+            self.assertEqual(custom[key], value)
+
     def test_launcher_follows_path_without_reinstalling(self):
         paths = []
         for label in ("first", "second"):

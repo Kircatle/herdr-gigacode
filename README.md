@@ -1,4 +1,4 @@
-# GigaCode для Herdr
+# <img src="assets/herdr-gigacode/gigacode.svg" width="32" height="32" alt=""> GigaCode для Herdr
 
 Запускайте **GigaCode CLI** через **+ → GigaCode** в Herdr Desktop. Вкладка показывает ход работы, а панель **Agents** отмечает запросы разрешений и завершённые ответы. Статусы работают и при запуске командой `gigacode` в терминале Herdr.
 
@@ -42,7 +42,7 @@ mkdir -p "$profile/assets/herdr-gigacode"
 cp assets/herdr-gigacode/gigacode.svg "$profile/assets/herdr-gigacode/"
 ```
 
-В файле `$profile/programs.json` добавьте в раздел `programs` запись `gigacode` из [programs.json](programs.json). Если файла ещё нет, скопируйте его целиком. Для статусов отдельно выполните `python3 install.py --hooks-only`.
+В файле `$profile/programs.json` добавьте в раздел `programs` запись `gigacode` из [programs.json](programs.json). Если файла ещё нет, скопируйте его целиком. Для цветного значка укажите `"tint": false`, чтобы Herdr сохранил градиент. Для статусов отдельно выполните `python3 install.py --hooks-only`.
 
 ## Проверка
 
@@ -65,7 +65,7 @@ cp assets/herdr-gigacode/gigacode.svg "$profile/assets/herdr-gigacode/"
 
 ## Что меняет установщик
 
-- В [таблицу программ Herdr](https://github.com/herdrdev/herdr-app/blob/v0.1.21/defaults/AGENTS.md#programs-programsjson) добавляет [запись GigaCode](programs.json). Сохраняет уже заданные поля, в том числе пользовательскую команду `run`. Значок копирует в `assets/herdr-gigacode/gigacode.svg` внутри профиля.
+- В [таблицу программ Herdr](https://github.com/herdrdev/herdr-app/blob/v0.1.21/defaults/AGENTS.md#programs-programsjson) добавляет [запись GigaCode](programs.json). Значок копирует в `assets/herdr-gigacode/gigacode.svg` внутри профиля. При обновлении переключает прежний встроенный значок на цветной. Пользовательская команда `run` и значки с другим путём сохраняются.
 - В `~/.gigacode/settings.json` добавляет командные хуки с именем `herdr-gigacode`, оставляя остальные настройки и хуки на месте. [Обработчик](herdr_gigacode.py) копирует в `~/.gigacode/hooks/herdr_gigacode.py`.
 - Перед заменой файла сохраняет оригинал в каталоге `herdr-gigacode-backup-…` рядом с ним и печатает путь. Повторная установка не дублирует хуки.
 - Профиль Desktop выбирается по `HERDR_APP_HOME`, затем `$XDG_CONFIG_HOME/herdr-app`, по умолчанию `~/.config/herdr-app`. Для CLI используются `GIGACODE_HOME`, затем `QWEN_HOME`, по умолчанию `~/.gigacode`. Устанавливайте с теми же переменными окружения, с которыми запускаете программы.
@@ -80,9 +80,15 @@ cp assets/herdr-gigacode/gigacode.svg "$profile/assets/herdr-gigacode/"
 
 ## Обновление и удаление
 
+Чтобы обновить только значок и его отображение в Herdr Desktop, в актуальной копии репозитория выполните `python3 install.py --desktop-only`. Настройки GigaCode при этом не меняются.
+
 Для обновления самой интеграции выполните `git pull --ff-only` и повторите установку с прежними флагами. Установщик уберёт параметр `"timeout": 3` у хуков `herdr-gigacode`, чтобы CLI сам выбирал время ожидания. В разных версиях единицы измерения могут отличаться.
 
 Чтобы отключить интеграцию, закройте GigaCode, удалите из списков `hooks` в настройках CLI только команды с именем `herdr-gigacode` и опустевшие группы. Удалите добавленную запись `programs.gigacode` из `programs.json`. Если она существовала раньше, верните её поля из резервной копии. Затем можно удалить скопированные обработчик, базу состояний и значок.
+
+## Источник значка
+
+Использован оригинальный файл `extension/assets/icons/gigacode-light.svg` из [официального расширения GigaCode для VS Code](https://gitverse.ru/features/gigacode/install/) версии 26.11.92. Варианты для светлой и тёмной темы в этом пакете совпадают. Интеграция разработана независимо от команды GigaCode.
 
 ## Тесты
 

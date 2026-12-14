@@ -43,6 +43,11 @@ def desktop_files(profile):
     entry = programs.setdefault("gigacode", {})
     for key, value in defaults.items():
         entry.setdefault(key, value)
+    # Migrate the old monochrome icon without changing a custom icon's styling.
+    if entry["icon"] == defaults["icon"]:
+        entry["tint"] = defaults["tint"]
+        if entry["tile"] == "#087B63":
+            entry["tile"] = defaults["tile"]
     icon = Path(defaults["icon"])
     return {
         profile / icon: (ROOT / icon).read_bytes(),
