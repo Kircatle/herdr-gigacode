@@ -2,7 +2,9 @@
   "programs": {
     "gigacode": {
       "name": "GigaCode",
-      "run": ["gigacode"],
+      "run": [
+        "gigacode"
+      ],
       "icon": "assets/herdr-gigacode/gigacode.svg",
       "tint": true,
       "tile": "#087B63",

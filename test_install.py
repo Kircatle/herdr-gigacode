@@ -1,6 +1,7 @@
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -28,6 +29,31 @@ class InstallTests(unittest.TestCase):
             [sys.executable, str(Path(__file__).with_name("install.py").resolve()), *args],
             cwd=self.home, env=self.env, capture_output=True, text=True, check=check,
         )
+
+    def test_standalone_install_survives_removing_sources(self):
+        root = Path(__file__).resolve().parent
+        entry = json.loads((root / "programs.json").read_text())["programs"]["gigacode"]
+        icon = Path(entry["icon"])
+        self.assertFalse(icon.is_absolute())
+        self.assertNotIn("..", icon.parts)
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory)
+            for relative in ("programs.json", "herdr_gigacode.py", "install.py", icon):
+                target = package / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(root / relative, target)
+            env = {"HOME": str(self.home), "PATH": os.environ["PATH"]}
+            subprocess.run([sys.executable, str(package / "install.py")], cwd=self.home,
+                           env=env, capture_output=True, check=True)
+
+        profile = self.home / ".config" / "herdr-app"
+        installed = json.loads((profile / "programs.json").read_text())["programs"]["gigacode"]
+        self.assertEqual(installed, entry)
+        self.assertEqual((profile / installed["icon"]).read_bytes(), (root / icon).read_bytes())
+        settings = json.loads((self.home / ".gigacode" / "settings.json").read_text())
+        command = settings["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+        subprocess.run(shlex.split(command), cwd=self.home, env=env, check=True,
+                       input=b'{"hook_event_name":"SessionStart"}', capture_output=True)
 
     def test_launcher_follows_path_without_reinstalling(self):
         paths = []

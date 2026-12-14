@@ -43,8 +43,9 @@ def desktop_files(profile):
     entry = programs.setdefault("gigacode", {})
     for key, value in defaults.items():
         entry.setdefault(key, value)
+    icon = Path(defaults["icon"])
     return {
-        profile / defaults["icon"]: (ROOT / "gigacode.svg").read_bytes(),
+        profile / icon: (ROOT / icon).read_bytes(),
         path: encode(config),
     }
 
