@@ -1,24 +1,22 @@
-# <img src="assets/herdr-gigacode/gigacode.svg" width="32" height="32" alt=""> GigaCode для Herdr
+# <img src="assets/herdr-gigacode/gigacode.svg" width="32" height="32" alt=""> GigaCode for Herdr
 
-Запускайте **GigaCode CLI** через **+ → GigaCode** в Herdr Desktop. Вкладка показывает ход работы, а панель **Agents** отмечает запросы разрешений и завершённые ответы. Статусы работают и при запуске командой `gigacode` в терминале Herdr.
+Launch **GigaCode CLI** from **+ → GigaCode** in Herdr Desktop. The tab shows when GigaCode is working. The **Agents** panel tells you when it needs permission or has finished a response.
 
-![Вкладка GigaCode в Herdr. В проекте Atlas набран запрос на добавление тестов для расчёта маршрута.](docs/screenshots/workspace.png)
+![A GigaCode tab in Herdr with a prompt to add tests for route calculations in the Atlas project.](docs/screenshots/workspace.png)
 
-*На снимке показана раскладка [Herdr Workbench](https://github.com/Kircatle/herdr-workbench). Проект Atlas, содержимое терминала и сессии агентов вымышлены.*
+*The screenshot uses the [Herdr Workbench](https://github.com/Kircatle/herdr-workbench) layout. Atlas, the terminal contents and the agent sessions are fictional.*
 
-**Работает со стандартной раскладкой Herdr Desktop.** В комплект входят [значок](assets/herdr-gigacode/gigacode.svg), [пункт меню](programs.json) и [обработчик событий](herdr_gigacode.py). Дополнительные моды и наборы значков не нужны. Для терминальной версии Herdr достаточно установить хуки.
+**The integration works with the default Herdr Desktop layout.** It includes the [icon](assets/herdr-gigacode/gigacode.svg), [menu entry](programs.json), [launcher](herdr-gigacode) and [status hook](herdr_gigacode.py). You can also use the hooks in Herdr TUI or with `hc`.
 
-## Какую версию GigaCode запускает Herdr
+## Installation
 
-**Меню Herdr запускает любую установленную версию GigaCode CLI.** При каждом запуске используется команда `gigacode` из `PATH` на машине запуска. Проверить её можно командой `command -v gigacode` в терминале Herdr. При обновлении CLI с тем же каталогом настроек переустанавливать интеграцию не нужно.
+For a full install on macOS or Linux, you need Git, Python 3.8 or later with the standard `sqlite3` module, and a working GigaCode CLI. If you need the CLI, install the distribution your organization provides and run it once to set up access.
 
-Для отображения статусов нужны командные хуки. Набор доступных статусов зависит от событий, которые отправляет ваша версия. Если CLI не поддерживает хуки, установите только пункт меню командой `python3 install.py --desktop-only`. В этом режиме можно запускать GigaCode без изменения его настроек.
-
-## Установка
-
-Для установки на macOS или Linux понадобятся Git, Python 3.8+ со стандартным модулем SQLite и работающий GigaCode CLI. Если `gigacode` уже запускается в терминале Herdr, используйте имеющуюся установку. Если CLI ещё нет, установите его из дистрибутива вашей организации и один раз запустите для настройки доступа.
+**Herdr can launch any installed version of GigaCode CLI.** The launcher looks up `gigacode` on the current machine's `PATH` each time you start a session. Run `command -v gigacode` in a Herdr terminal to check which executable your shell finds. Live status depends on the hook events your version supports.
 
 ### Herdr Desktop
+
+For the GigaCode name and icon to appear as soon as the tab opens, make sure `~/.local/bin` is on your shell's `PATH` before installing.
 
 ```sh
 git clone https://github.com/Kircatle/herdr-gigacode.git
@@ -26,23 +24,25 @@ cd herdr-gigacode
 python3 install.py
 ```
 
-Откройте меню **+** и выберите **GigaCode**. Если CLI уже был открыт, запустите новую сессию. Установщик копирует значок в профиль Herdr и обработчик в каталог GigaCode. После установки можно переместить или удалить скачанный репозиторий.
+Choose **+ → GigaCode** to start a new session with the hooks enabled. The installer copies everything it needs, so you can move or delete the checkout afterward.
 
-Чтобы вкладка сразу показывала **GigaCode**, добавьте `~/.local/bin` в `PATH` оболочки до установки, если этого каталога там ещё нет. На macOS и Linux установщик помещает туда [команду запуска](herdr-gigacode) `herdr-gigacode`, если видит `gigacode` в `PATH`. Команда сообщает Herdr имя агента до загрузки Node.js и запускает `gigacode`. В терминале Desktop её тоже можно вызвать вручную. При прямом запуске `gigacode` вкладка может показывать **Node** до события `SessionStart`.
+### Other setups
 
-| Где запускается GigaCode | Что установить |
+Run these commands from the repository root. Add `--dry-run` to any install command to preview changes without writing files.
+
+| Setup | Command |
 | --- | --- |
-| На компьютере с Herdr Desktop | `python3 install.py` |
-| В Herdr TUI (`herdr`) или только через `hc` | `python3 install.py --hooks-only` |
-| На сервере по SSH | Локально выполните `python3 install.py --desktop-only`. На сервере клонируйте этот репозиторий и выполните `python3 install.py --hooks-only` рядом с установленным CLI. |
+| Desktop launcher and icon only, including CLI versions without hooks | `python3 install.py --desktop-only` |
+| Herdr TUI (`herdr`) or herdr-core (`hc`) | `python3 install.py --hooks-only` |
+| GigaCode on an SSH host | Run `python3 install.py --desktop-only` locally. Clone this repository on the remote host and run `python3 install.py --hooks-only` there. |
 
-Флаг `--dry-run` показывает список изменений без записи. Его можно сочетать с любым режимом. Нативные Windows-хуки не поддерживаются.
+`--desktop-only` leaves your GigaCode settings untouched. Native Windows installations support the Desktop menu only.
 
-Режим `--hooks-only` также ставит команду запуска для SSH, сохраняя профиль Desktop без изменений. Если локально в `programs.json` указано `"run": ["herdr-gigacode"]`, проверьте на сервере `command -v herdr-gigacode`. После обновления повторите установку на сервере. Для запуска без этой команды на всех машинах можно вручную указать `"run": ["gigacode"]`.
+`--hooks-only` leaves the Desktop profile untouched. It also installs the launcher for SSH when available. If your local `programs.json` uses `"run": ["herdr-gigacode"]`, check that `command -v herdr-gigacode` succeeds on the remote host. To launch the CLI directly on every machine, set `"run": ["gigacode"]` in the local profile.
 
-### Установка пункта меню вручную
+### Add the menu entry manually
 
-Если вы настраиваете `programs.json` вручную, скопируйте и значок. Herdr ищет его относительно каталога профиля. Из корня этого репозитория выполните следующие команды.
+Herdr resolves the icon path relative to its Desktop profile. Copy the icon from the repository root.
 
 ```sh
 profile="${HERDR_APP_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr-app}"
@@ -50,59 +50,74 @@ mkdir -p "$profile/assets/herdr-gigacode"
 cp assets/herdr-gigacode/gigacode.svg "$profile/assets/herdr-gigacode/"
 ```
 
-В файле `$profile/programs.json` добавьте в раздел `programs` запись `gigacode` из [programs.json](programs.json). Если файла ещё нет, скопируйте его целиком. Для цветного значка укажите `"tint": false`, чтобы Herdr сохранил градиент. Для статусов отдельно выполните `python3 install.py --hooks-only`.
+Merge the `gigacode` entry from [programs.json](programs.json) into the `programs` object in `$profile/programs.json`. If the file doesn't exist, copy the entire file. Keep `"tint": false` to preserve the icon's gradient. For live status, also run `python3 install.py --hooks-only`.
 
-## Проверка
+## Check the integration
 
-1. Откройте **+ → GigaCode** или введите `gigacode` в терминале Herdr. В **Agents** появится сессия.
-2. Отправьте короткий запрос. Во время ответа вкладка показывает индикатор работы. Если CLI запрашивает разрешение, сессия переходит в **Needs you**.
-3. Переключитесь на другую вкладку до завершения ответа. В Desktop появится **Done**. При возврате к сессии Herdr меняет **Done** на **Idle**.
-4. В Desktop можно дополнительно выполнить `hc ls --json` в соседнем терминале. У активной сессии поле `status.app` равно `gigacode`. После выхода из CLI статус снимается.
+1. Choose **+ → GigaCode** or run `gigacode` in a Herdr terminal. Look for the session in **Agents**.
+2. Send a short prompt. The tab shows a progress indicator while GigaCode works. If it asks for permission, the session moves to **Needs you**.
+3. Switch to another tab before the response finishes. In Desktop, the session moves to **Done** when the response is ready and back to **Idle** when you return.
+4. To check the status from another Desktop terminal, run `hc ls --json`. The session's `status.app` should be `gigacode`. The status clears when you exit the CLI.
 
-<img src="docs/screenshots/menu-and-agents.png" width="566" alt="Слева в меню запуска выбран GigaCode. Справа четыре тестовые сессии в панели «Агенты» со статусами Needs you, Done, Working и Idle.">
+<img src="docs/screenshots/menu-and-agents.png" width="566" alt="The launch menu highlights GigaCode. The Agents panel shows four demo sessions under Needs you, Done, Working and Idle.">
 
-| Событие GigaCode | Статус в herdr-core |
+### How GigaCode events map to status
+
+| GigaCode event | herdr-core status |
 | --- | --- |
-| Начало, возобновление сессии или `/clear` | `idle` |
-| Отправка запроса, продолжение после инструмента | `working` |
-| Запрос разрешения или уведомление о необходимости ввода | `blocked` |
-| Ответ завершён | `done` |
-| Ошибка ответа (`StopFailure`) | `error` |
-| Прерывание инструмента или возврат к вводу без `Stop` | `idle` |
-| Выход | Статус очищается |
+| Session starts, resumes or resets with `/clear` | `idle` |
+| You send a prompt or GigaCode continues after a tool call | `working` |
+| GigaCode requests permission or input | `blocked` |
+| A response finishes | `done` |
+| A response fails (`StopFailure`) | `error` |
+| A tool call is interrupted or the CLI returns to the prompt without a `Stop` event | `idle` |
+| The session ends | Status cleared |
 
-В Herdr TUI хук вызывает `herdr pane report-agent` и `release-agent`. Завершению соответствует `idle`, ошибке — `blocked`. В Desktop хук передаёт статус через OSC 7501 в терминал текущей сессии. Команды, разрешения и ответы модели он не меняет. Лимиты использования не отображаются.
+In Desktop, the hook sends an OSC 7501 escape sequence to the session's terminal. In Herdr TUI, it calls `herdr pane report-agent` and `herdr pane release-agent`. The TUI uses `idle` for completion and `blocked` for errors. The integration reports status only. It leaves commands, permissions and model responses unchanged and doesn't display usage limits.
 
-## Что меняет установщик
+## What the installer changes
 
-- В [таблицу программ Herdr](https://github.com/herdrdev/herdr-app/blob/v0.1.21/defaults/AGENTS.md#programs-programsjson) добавляет [запись GigaCode](programs.json). Значок копирует в `assets/herdr-gigacode/gigacode.svg` внутри профиля. При обновлении переключает прежний встроенный значок на цветной. Пользовательская команда `run` и значки с другим путём сохраняются.
-- Стандартную команду меню переключает с `gigacode` на `herdr-gigacode`, добавляя это имя в `match`. Если `~/.local/bin` отсутствует в `PATH`, CLI не найден или имя занято другой программой, оставляет прямой запуск. Сам GigaCode CLI и правила распознавания Node.js остаются прежними.
-- В `~/.gigacode/settings.json` добавляет командные хуки с именем `herdr-gigacode`, оставляя остальные настройки и хуки на месте. [Обработчик](herdr_gigacode.py) копирует в `~/.gigacode/hooks/herdr_gigacode.py`.
-- Перед заменой файла сохраняет оригинал в каталоге `herdr-gigacode-backup-…` рядом с ним и печатает путь. Повторная установка не дублирует хуки.
-- Профиль Desktop выбирается по `HERDR_APP_HOME`, затем `$XDG_CONFIG_HOME/herdr-app`, по умолчанию `~/.config/herdr-app`. Для CLI используются `GIGACODE_HOME`, затем `QWEN_HOME`, по умолчанию `~/.gigacode`. Устанавливайте с теми же переменными окружения, с которыми запускаете программы.
+- **Desktop profile.** The installer adds GigaCode to Herdr's [program table](https://github.com/herdrdev/herdr-app/blob/v0.1.21/defaults/AGENTS.md#programs-programsjson) and copies the icon to `assets/herdr-gigacode/gigacode.svg` inside the profile. It upgrades the previous monochrome icon and preserves custom launch commands and icons at other paths.
+- **Launcher.** On macOS and Linux, the installer copies `herdr-gigacode` to `~/.local/bin` when that directory is on `PATH`, `gigacode` is available and the launcher name is free. It updates the default menu command and adds `herdr-gigacode` to `match`. Otherwise, the menu runs `gigacode` directly. The CLI itself and Herdr's rules for identifying Node.js stay unchanged.
+- **GigaCode settings.** The installer merges command hooks named `herdr-gigacode` into `~/.gigacode/settings.json` and copies the handler to `~/.gigacode/hooks/herdr_gigacode.py`. It preserves other settings and hooks. Running the installer again won't duplicate the hooks.
+- **Backups.** Before replacing a file, the installer saves a copy in a neighboring `herdr-gigacode-backup-…` directory and prints its path.
 
-Хук получает события через stdin. Вне Herdr он сразу завершает работу. События субагентов с `agent_id` игнорируются. Для защиты от запоздалых уведомлений в `hooks/herdr-gigacode.sqlite3` хранится последняя запись на терминал — идентификаторы, время и состояние. Тексты запросов, ответов и результаты инструментов хук не сохраняет и не отправляет по сети.
+Use the same environment variables for installation and for running Herdr and GigaCode. The installer uses the first available path in each row.
 
-## Если что-то не работает
+| Profile | Search order |
+| --- | --- |
+| Herdr Desktop | `HERDR_APP_HOME` → `$XDG_CONFIG_HOME/herdr-app` → `~/.config/herdr-app` |
+| GigaCode CLI | `GIGACODE_HOME` → `QWEN_HOME` → `~/.gigacode` |
 
-- **Нет пункта в меню.** Проверьте `command -v gigacode` в нужном пространстве. Нужна доступная в PATH команда, одного алиаса недостаточно. Откройте меню повторно через минуту. Ошибки чтения `programs.json` Herdr показывает в `programs.error` рядом с ним.
-- **CLI открывается, но статуса нет.** Проверьте в GigaCode список хуков через `/hooks`. При `"disableAllHooks": true`, в режимах `--safe-mode` и `--bare` хуки отключены. Если правила вашей организации запрещают запуск хуков, обратитесь к администратору. В терминале Desktop переменная `HC_TERMINAL_ID` должна быть задана. В TUI нужны `HERDR_PANE_ID` и `HERDR_SOCKET_PATH`.
-- **После отмены остался индикатор работы.** CLI может пропустить событие остановки. Хук учитывает уведомление `idle_prompt`, когда CLI его отправляет. Если уведомления нет, следующий запрос или выход из CLI обновит статус.
+### Privacy
 
-## Обновление и удаление
+The hook reads events from standard input. It exits immediately outside Herdr and ignores subagent events that include an `agent_id`. To handle late notifications, it keeps one record per terminal in `hooks/herdr-gigacode.sqlite3` under the GigaCode settings directory. Each record contains terminal and session identifiers, a timestamp and the latest state. The hook never stores or transmits prompts, responses or tool output.
 
-Чтобы обновить значок и команду запуска в Herdr Desktop, в актуальной копии репозитория выполните `python3 install.py --desktop-only`. Настройки GigaCode при этом не меняются.
+## Troubleshooting
 
-Для обновления самой интеграции выполните `git pull --ff-only` и повторите установку с прежними флагами. Установщик уберёт параметр `"timeout": 3` у хуков `herdr-gigacode`, чтобы CLI сам выбирал время ожидания. В разных версиях единицы измерения могут отличаться.
+- **GigaCode is missing from the menu.** Run `command -v gigacode` in the affected space. The launcher needs an executable on `PATH`. A shell alias alone won't work. If the menu uses `herdr-gigacode`, check that command too. Reopen the menu after a minute. Herdr reports configuration errors in `programs.error` next to `programs.json`.
+- **The tab briefly says Node.** The `herdr-gigacode` launcher identifies the tab before Node.js starts. Run it directly in a Desktop terminal or add `~/.local/bin` to `PATH` and rerun `python3 install.py --desktop-only` to update the menu. Running `gigacode` directly can show **Node** until the first `SessionStart` event.
+- **The CLI starts but the status doesn't change.** Check the hook list with `/hooks` in GigaCode. Hooks are disabled when `"disableAllHooks": true` is set or when the CLI runs with `--safe-mode` or `--bare`. If your organization restricts hooks, contact your administrator. Desktop terminals need `HC_TERMINAL_ID`. The TUI needs both `HERDR_PANE_ID` and `HERDR_SOCKET_PATH`.
+- **The progress indicator stays on after cancellation.** Some CLI versions skip the stop event. The hook uses the `idle_prompt` notification when available. Otherwise, the next prompt or exiting the CLI updates the status.
 
-Чтобы отключить интеграцию, закройте GigaCode, удалите из списков `hooks` в настройках CLI только команды с именем `herdr-gigacode` и опустевшие группы. Удалите добавленную запись `programs.gigacode` из `programs.json`. Если она существовала раньше, верните её поля из резервной копии. Затем можно удалить скопированные обработчик, базу состояний, значок и установленный интеграцией файл `~/.local/bin/herdr-gigacode`.
+## Update or uninstall
 
-## Источник значка
+**Update the integration.** Run `git pull --ff-only` in your checkout and repeat the installation with the same flags. For SSH, update both machines. To refresh just the Desktop icon and launcher, run `python3 install.py --desktop-only`. If you update GigaCode itself, you only need to reinstall the integration if the CLI's settings directory changes.
 
-Использован оригинальный файл `extension/assets/icons/gigacode-light.svg` из [официального расширения GigaCode для VS Code](https://gitverse.ru/features/gigacode/install/) версии 26.11.92. Варианты для светлой и тёмной темы в этом пакете совпадают. Интеграция разработана независимо от команды GigaCode.
+The installer removes the old `"timeout": 3` setting from this integration's hooks. CLI versions can interpret timeout units differently, so each version uses its own default.
 
-## Тесты
+**Uninstall the integration.** Close GigaCode, then follow these steps on each machine where you installed it.
 
-`python3 -m unittest -v` проверяет установку и обработку событий на временных профилях. Для тестов доступ к модели не требуется.
+1. In the CLI settings, remove only the command hooks named `herdr-gigacode` and any groups this leaves empty.
+2. In the Desktop profile, remove `programs.gigacode` from `programs.json`. If the entry existed before installation, restore its previous values from the backup.
+3. Remove the installed hook script, SQLite database, icon and `~/.local/bin/herdr-gigacode` launcher if the installer created them.
 
-На macOS проверены переходы статусов в herdr-core 0.1.23 и Herdr TUI 0.9.5 на тестовых событиях. В чистом профиле Herdr Desktop 0.1.21 проверили, что стандартное меню показывает GigaCode со значком. Отдельный тест проверяет доступность значка и обработчика после удаления исходных файлов. Тест выбора команды меняет порядок двух тестовых исполняемых файлов в `PATH` после установки. Полную сессию с моделью и работу на Linux отдельно не проверяли.
+## Tests
+
+Run `python3 -m unittest -v` to test installation and event handling in temporary profiles. The tests run without model access. They cover switching between CLI executables on `PATH` and using the installed launcher, icon and hook after deleting the source checkout.
+
+Manual checks on macOS covered status changes with simulated events in herdr-core 0.1.23 and Herdr TUI 0.9.5, plus the GigaCode menu entry and icon in a clean Herdr Desktop 0.1.21 profile. Linux and a full session with a live model remain untested.
+
+## Icon credits
+
+The icon comes from `extension/assets/icons/gigacode-light.svg` in version 26.11.92 of the [official GigaCode extension for VS Code](https://gitverse.ru/features/gigacode/install/). The light and dark variants in that release are identical. This integration is an independent project.
