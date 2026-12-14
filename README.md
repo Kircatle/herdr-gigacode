@@ -2,6 +2,10 @@
 
 Запускайте **GigaCode CLI** через **+ → GigaCode** в Herdr Desktop. Вкладка показывает ход работы, а панель **Agents** отмечает запросы разрешений и завершённые ответы. Статусы работают и при запуске командой `gigacode` в терминале Herdr.
 
+![Вкладка GigaCode в Herdr. В проекте Atlas набран запрос на добавление тестов для расчёта маршрута.](docs/screenshots/workspace.png)
+
+*На снимке показана раскладка [Herdr Workbench](https://github.com/Kircatle/herdr-workbench). Проект Atlas, содержимое терминала и сессии агентов вымышлены.*
+
 **Работает со стандартной раскладкой Herdr Desktop.** В комплект входят [значок](assets/herdr-gigacode/gigacode.svg), [пункт меню](programs.json) и [обработчик событий](herdr_gigacode.py). Дополнительные моды и наборы значков не нужны. Для терминальной версии Herdr достаточно установить хуки.
 
 ## Какую версию GigaCode запускает Herdr
@@ -54,6 +58,8 @@ cp assets/herdr-gigacode/gigacode.svg "$profile/assets/herdr-gigacode/"
 2. Отправьте короткий запрос. Во время ответа вкладка показывает индикатор работы. Если CLI запрашивает разрешение, сессия переходит в **Needs you**.
 3. Переключитесь на другую вкладку до завершения ответа. В Desktop появится **Done**. При возврате к сессии Herdr меняет **Done** на **Idle**.
 4. В Desktop можно дополнительно выполнить `hc ls --json` в соседнем терминале. У активной сессии поле `status.app` равно `gigacode`. После выхода из CLI статус снимается.
+
+<img src="docs/screenshots/menu-and-agents.png" width="566" alt="Слева в меню запуска выбран GigaCode. Справа четыре тестовые сессии в панели «Агенты» со статусами Needs you, Done, Working и Idle.">
 
 | Событие GigaCode | Статус в herdr-core |
 | --- | --- |
