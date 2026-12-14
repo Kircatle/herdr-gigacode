@@ -51,21 +51,16 @@ function fixture(t) {
   return { home, profile, settings, programs, env, bin, runtime, options, invoke, install, run };
 }
 
-test("a standalone install works after removing its checkout", t => {
+test("the mod folder installs on its own and works after removing the source", t => {
   const { home, bin, env, options } = fixture(t);
-  const source = join(home, "checkout");
+  const source = join(home, "standalone mod");
   const defaults = program(join(__dirname, "programs.json"));
   assert.ok(!isAbsolute(defaults.icon) && !defaults.icon.split("/").includes(".."));
   executable(join(bin, "gigacode"), "echo standalone");
-  for (const file of ["programs.json", defaults.icon, "install.js", "herdr-gigacode.cjs", "run-node", NAME,
-    "mods/herdr-gigacode/mod.json", "mods/herdr-gigacode/main.js"]) {
-    const target = join(source, file);
-    fs.mkdirSync(dirname(target), { recursive: true });
-    fs.copyFileSync(join(__dirname, file), target);
-  }
+  fs.cpSync(__dirname, source, { recursive: true });
   delete env.HERDR_APP_HOME;
   delete env.GIGACODE_HOME;
-  execFileSync(process.execPath, [join(source, "install.js")], options);
+  execFileSync("/bin/sh", ["run-node", "install.js"], { ...options, cwd: source });
   fs.rmSync(source, { recursive: true });
 
   const profile = join(home, ".config", "herdr-app");
@@ -77,7 +72,7 @@ test("a standalone install works after removing its checkout", t => {
   const manifest = read(join(mod, "mod.json"));
   assert.equal(manifest.place, "none");
   assert.equal(manifest.palette[0].args.name, NAME);
-  assert.deepEqual(fs.readFileSync(join(mod, "main.js")), fs.readFileSync(join(__dirname, "mods", NAME, "main.js")));
+  assert.deepEqual(fs.readFileSync(join(mod, "main.js")), fs.readFileSync(join(__dirname, "main.js")));
 
   const command = read(join(home, ".gigacode", "settings.json")).hooks.SessionStart[0].hooks[0].command;
   const herdr = join(bin, "herdr");
@@ -88,6 +83,19 @@ test("a standalone install works after removing its checkout", t => {
   });
   assert.equal(result, "");
   assert.equal(fs.readFileSync(join(home, "report"), "utf8"), "pane report-agent 7 --source gigacode --agent GigaCode --state idle");
+});
+
+test("a mod copied into Herdr can finish setup in place without nesting another mod", t => {
+  const { profile, programs, settings, options, bin } = fixture(t);
+  const mod = join(profile, "mods", NAME);
+  fs.cpSync(__dirname, mod, { recursive: true });
+  executable(join(bin, "gigacode"), "exit 0");
+  const install = () => execFileSync("/bin/sh", ["run-node", "install.js"], { ...options, cwd: mod });
+  install();
+  assert.ok(!fs.existsSync(join(mod, "mods")));
+  assert.ok(fs.existsSync(join(profile, program(programs).icon)));
+  assert.ok(read(settings).hooks.SessionStart[0].hooks[0].command.includes("herdr-gigacode.cjs"));
+  assert.match(install(), /up to date/);
 });
 
 test("the installer and hook follow GigaCode's bundled Node across updates without a system Node", t => {

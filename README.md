@@ -1,4 +1,4 @@
-# <img src="assets/herdr-gigacode/gigacode.svg" width="32" height="32" alt=""> GigaCode for Herdr
+# <img src="mods/herdr-gigacode/assets/herdr-gigacode/gigacode.svg" width="32" height="32" alt=""> GigaCode for Herdr
 
 Launch **GigaCode CLI** from **+ → GigaCode** in Herdr Desktop. The tab shows when GigaCode is working. The **Agents** panel tells you when it needs permission or has finished a response.
 
@@ -6,7 +6,7 @@ Launch **GigaCode CLI** from **+ → GigaCode** in Herdr Desktop. The tab shows 
 
 *The screenshot uses the [Herdr Workbench](https://github.com/Kircatle/herdr-workbench) layout. Atlas, the terminal contents and the agent sessions are fictional.*
 
-**The integration works with the default Herdr Desktop layout.** It includes the [icon](assets/herdr-gigacode/gigacode.svg), [menu entry](programs.json), [launcher](herdr-gigacode) and [status hook](herdr-gigacode.cjs). You can also use the hooks in Herdr TUI or with `hc`.
+**The integration works with the default Herdr Desktop layout.** It includes the [icon](mods/herdr-gigacode/assets/herdr-gigacode/gigacode.svg), [menu entry](mods/herdr-gigacode/programs.json), [launcher](mods/herdr-gigacode/herdr-gigacode) and [status hook](mods/herdr-gigacode/herdr-gigacode.cjs). You can also use the hooks in Herdr TUI or with `hc`.
 
 ## Installation
 
@@ -22,19 +22,21 @@ The [recipe](RECIPE.md) guides the agent through installing the palette mod, men
 
 ### Requirements
 
-For a full install on macOS or Linux, you need Git and a working GigaCode CLI. The installer and status hook use Node.js built-ins. No Python or npm packages are required.
+For a full install on macOS or Linux, you need a working GigaCode CLI. The installer and status hook use Node.js built-ins. No Python or npm packages are required.
 
-The [runtime helper](run-node) uses the Node.js runtime bundled with GigaCode when available and falls back to `node` on `PATH`. If your CLI distribution doesn't bundle Node.js, use a current Node.js release with [built-in SQLite](https://nodejs.org/api/sqlite.html). SQLite keeps delayed notifications from overwriting newer status updates.
+The [runtime helper](mods/herdr-gigacode/run-node) uses the Node.js runtime bundled with GigaCode when available and falls back to `node` on `PATH`. If your CLI distribution doesn't bundle Node.js, use a current Node.js release with [built-in SQLite](https://nodejs.org/api/sqlite.html). SQLite keeps delayed notifications from overwriting newer status updates.
 
 **Herdr can launch any installed version of GigaCode CLI.** The launcher looks up `gigacode` on the current machine's `PATH` each time you start a session. Run `command -v gigacode` in a Herdr terminal to check which executable your shell finds. Live status depends on the hook events your version supports.
 
 ### Install from a terminal
 
+The [mod folder](mods/herdr-gigacode) contains the entire integration. If you already have that folder, open it in a terminal and run just the last command below.
+
 For the GigaCode name and icon to appear as soon as the tab opens, make sure `~/.local/bin` is on your shell's `PATH` before installing.
 
 ```sh
 git clone https://github.com/Kircatle/herdr-gigacode.git
-cd herdr-gigacode
+cd herdr-gigacode/mods/herdr-gigacode
 sh run-node install.js
 ```
 
@@ -42,13 +44,13 @@ If you already have Node.js on your `PATH`, you can also run `node install.js`. 
 
 ### Other setups
 
-Run these commands from the repository root. Add `--dry-run` to any install command to preview changes without writing files.
+Run the following commands from `mods/herdr-gigacode/` on the target machine. Add `--dry-run` to any install command to preview changes without writing files.
 
 | Setup | Command |
 | --- | --- |
 | Desktop menu, palette launcher and icon without CLI hooks | `sh run-node install.js --desktop-only` |
 | Herdr TUI (`herdr`) or herdr-core (`hc`) | `sh run-node install.js --hooks-only` |
-| GigaCode on an SSH host | Run `sh run-node install.js --desktop-only` locally. Clone this repository on the remote host and run `sh run-node install.js --hooks-only` there. |
+| GigaCode on an SSH host | Run `sh run-node install.js --desktop-only` locally. Copy the mod folder to the remote host and run `sh run-node install.js --hooks-only` there. |
 
 `--desktop-only` leaves your GigaCode settings untouched. On native Windows, use `node install.js --desktop-only` in PowerShell. Status hooks require macOS or Linux.
 
@@ -56,7 +58,7 @@ Run these commands from the repository root. Add `--dry-run` to any install comm
 
 ### Add the menu entry manually
 
-Herdr resolves the icon path relative to its Desktop profile. Copy the icon from the repository root.
+Herdr resolves the icon path relative to its Desktop profile. From `mods/herdr-gigacode/`, copy the icon into the profile.
 
 ```sh
 profile="${HERDR_APP_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr-app}"
@@ -64,7 +66,7 @@ mkdir -p "$profile/assets/herdr-gigacode"
 cp assets/herdr-gigacode/gigacode.svg "$profile/assets/herdr-gigacode/"
 ```
 
-Merge the `gigacode` entry from [programs.json](programs.json) into the `programs` object in `$profile/programs.json`. If the file doesn't exist, copy the entire file. Keep `"tint": false` to preserve the icon's gradient. For live status, also run `sh run-node install.js --hooks-only`.
+Merge the `gigacode` entry from [programs.json](mods/herdr-gigacode/programs.json) into the `programs` object in `$profile/programs.json`. If the file doesn't exist, copy the entire file. Keep `"tint": false` to preserve the icon's gradient. For live status, also run `sh run-node install.js --hooks-only`.
 
 ## Check the integration
 
@@ -114,11 +116,11 @@ The hook reads events from standard input. It exits immediately outside Herdr an
 - **The tab briefly says Node.** The `herdr-gigacode` launcher identifies the tab before Node.js starts. Run it directly in a Desktop terminal or add `~/.local/bin` to `PATH` and rerun `sh run-node install.js --desktop-only` to update the menu. Running `gigacode` directly can show **Node** until the first `SessionStart` event.
 - **The CLI starts but the status doesn't change.** Check the hook list with `/hooks` in GigaCode. Hooks are disabled when `"disableAllHooks": true` is set or when the CLI runs with `--safe-mode` or `--bare`. If your organization restricts hooks, contact your administrator. Desktop terminals need `HC_TERMINAL_ID`. The TUI needs both `HERDR_PANE_ID` and `HERDR_SOCKET_PATH`.
 - **The progress indicator stays on after cancellation.** Some CLI versions skip the stop event. The hook uses the `idle_prompt` notification when available. Otherwise, the next prompt or exiting the CLI updates the status.
-- **Delayed notifications change the status.** Run `sh run-node -p "process.versions.sqlite"` from this checkout. If SQLite is unavailable, the hook still reports explicit events but skips `idle_prompt` and can't filter out old events.
+- **Delayed notifications change the status.** Run `sh run-node -p "process.versions.sqlite"` from `mods/herdr-gigacode/`. If SQLite is unavailable, the hook still reports explicit events but skips `idle_prompt` and can't filter out old events.
 
 ## Update or uninstall
 
-**Update the integration.** Run `git pull --ff-only` in your checkout and repeat the installation with the same flags. For SSH, update both machines. To refresh just the Desktop icon and launcher, run `sh run-node install.js --desktop-only`. If you update GigaCode itself, you only need to reinstall the integration if the CLI's settings directory changes.
+**Update the integration.** Run `git pull --ff-only` in your checkout, then repeat the installation from `mods/herdr-gigacode/` with the same flags. For SSH, update both machines. To refresh just the Desktop icon and launcher, run `sh run-node install.js --desktop-only`. If you update GigaCode itself, you only need to reinstall the integration if the CLI's settings directory changes.
 
 **Upgrading from the Python version?** Run `sh run-node install.js` (or use `--hooks-only` on a remote host) and start a new GigaCode session. The installer updates the existing commands in place and keeps the SQLite history. The old script can stay on disk for sessions that are still open. The installer also removes the old `"timeout": 3` setting from this integration's hooks so each CLI version uses its own default.
 
@@ -130,7 +132,7 @@ The hook reads events from standard input. It exits immediately outside Herdr an
 
 ## Tests
 
-Run `sh run-node --test` to test installation and event handling in temporary profiles. The tests run without model access. They cover switching between CLI executables on `PATH` and using the installed launcher, icon and hook after deleting the source checkout.
+Run `sh run-node --test` from `mods/herdr-gigacode/` to test installation and event handling in temporary profiles. The tests run without model access. They cover switching between CLI executables on `PATH` and using the installed launcher, icon and hook after deleting the source checkout.
 
 Manual checks on macOS covered status changes with simulated events in herdr-core 0.1.23 and Herdr TUI 0.9.5, plus the GigaCode menu entry and icon in a clean Herdr Desktop 0.1.21 profile. Linux and a full session with a live model remain untested.
 

@@ -64,12 +64,11 @@ function addLauncher(files) {
 }
 
 function addPalette(files, profile) {
-  const mod = path.join("mods", NAME);
-  const folder = path.join(profile, mod);
+  const folder = path.join(profile, "mods", NAME);
   const manifest = path.join(folder, "mod.json");
   const view = path.join(folder, "main.js");
-  const json = source(path.join(mod, "mod.json"));
-  const js = source(path.join(mod, "main.js"));
+  const json = source("mod.json");
+  const js = source("main.js");
   // Only upgrade the original palette with the old installer hint. Preserve local edits.
   if (stat(folder)) {
     const original = stat(folder).isDirectory() && stat(manifest)?.isFile() && stat(view)?.isFile()

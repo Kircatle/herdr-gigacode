@@ -20,10 +20,10 @@ Start the GigaCode CLI already installed on this machine from the **+** menu or 
 
 ### Install this package
 
-Use the repository root as the package. **Run the installer for a complete install.** Copying only `mods/herdr-gigacode/` provides the palette dialog but leaves the menu, icon and CLI hooks unconfigured.
+The [mod folder](mods/herdr-gigacode) contains everything needed for installation. Run the [installer](mods/herdr-gigacode/install.js) from that folder to configure the menu, icon and CLI hooks. If you already copied the folder into the Herdr profile, run the installer there.
 
 1. Read the active Herdr profile's `AGENTS.md` and any `AGENTS.local.md`. Inspect the checkout before writing to the profile. Tell the user what will run and which files will change. The installer reads and merges the Herdr and GigaCode settings. The launcher runs the local CLI. The status hook runs on Node.js, writes local state and can call `ps` or `herdr`. These helpers make no network requests. Herdr can check a remote space through its existing connection. GigaCode uses its own service when the user runs it.
-2. Check `command -v gigacode` in the target environment. Use the user's existing CLI and profile variables. On macOS or Linux, run `sh run-node install.js --dry-run` from the reviewed checkout, review the paths, then run `sh run-node install.js`. The [runtime helper](run-node) finds GigaCode's bundled Node.js or uses `node` on `PATH`. Prefer a runtime with built-in SQLite. The installer copies the mod, updates existing hook commands in place and backs up changed files. Leave the recipe, preview and checkout outside the profile.
+2. Check `command -v gigacode` in the target environment. Use the user's existing CLI and profile variables. On macOS or Linux, change into `mods/herdr-gigacode/` and run `sh run-node install.js --dry-run`. Review the paths, then run `sh run-node install.js`. The [runtime helper](mods/herdr-gigacode/run-node) finds GigaCode's bundled Node.js or uses `node` on `PATH`. Prefer a runtime with built-in SQLite. The installer copies `mod.json` and `main.js` into the profile if needed, updates existing hook commands in place and backs up changed files. Leave the recipe, preview and checkout outside the profile.
 3. For a Desktop-only install or a CLI without hooks, use `--desktop-only`. For TUI or a remote CLI host, use `--hooks-only` on the CLI machine. See [other setups](README.md#other-setups) for SSH and Windows. Keep any existing hook restrictions in effect.
 4. For Desktop, check the installed mod in the same environment. Substitute the actual mod folder name if it changed. Report the paths changed, backups and any unavailable features. No Workbench checkout, layout switch or new key binding is needed.
 
@@ -32,14 +32,14 @@ profile="${HERDR_APP_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr-app}"
 herdr-app check "$profile/mods/herdr-gigacode"
 ```
 
-Run `sh run-node --test` from the checkout to exercise simulated hook events without contacting a model.
+Run `sh run-node --test` from `mods/herdr-gigacode/` to exercise simulated hook events without contacting a model.
 
 ### Components
 
 - `mods/herdr-gigacode/mod.json` sets `place` to `none` and registers `mod.open` in the palette. `main.js` uses `knownAgents` for the active space's machine and passes the GigaCode entry's `run` array to `tab.new`. Herdr's existing menu, tabs and Agents panel read the same program entry.
-- Merge `programs.gigacode` from [programs.json](programs.json) into the profile. Copy `assets/herdr-gigacode/gigacode.svg` at the same relative path. Preserve its colors with `tint` set to false.
-- When `~/.local/bin` is on `PATH` and the name is available, install the [launcher](herdr-gigacode) there. Use `herdr-gigacode` in `run` and `match`. The launcher reports `app=gigacode` over OSC 7501 before executing `gigacode` from `PATH`. Keep direct launch as the fallback and preserve custom commands.
-- The [hook](herdr-gigacode.cjs) reads JSON events on stdin. Install it alongside `herdr-gigacode-node`, a copy of `run-node`, in the CLI's hooks directory. Register its command in `settings.json` for the events in `STATES`. Report idle, working, blocked, done, error or clear to the current terminal. In Herdr TUI use `herdr pane report-agent` and `release-agent`. Ignore subagent events and keep only the latest identifiers, timestamp and status per terminal in SQLite. Without SQLite, report explicit events and ignore idle notifications.
+- Merge `programs.gigacode` from [programs.json](mods/herdr-gigacode/programs.json) into the profile. Copy the [icon](mods/herdr-gigacode/assets/herdr-gigacode/gigacode.svg) to `assets/herdr-gigacode/gigacode.svg` under the profile root. Preserve its colors with `tint` set to false.
+- When `~/.local/bin` is on `PATH` and the name is available, install the [launcher](mods/herdr-gigacode/herdr-gigacode) there. Use `herdr-gigacode` in `run` and `match`. The launcher reports `app=gigacode` over OSC 7501 before executing `gigacode` from `PATH`. Keep direct launch as the fallback and preserve custom commands.
+- The [hook](mods/herdr-gigacode/herdr-gigacode.cjs) reads JSON events on stdin. Install it alongside `herdr-gigacode-node`, a copy of `run-node`, in the CLI's hooks directory. Register its command in `settings.json` for the events in `STATES`. Report idle, working, blocked, done, error or clear to the current terminal. In Herdr TUI use `herdr pane report-agent` and `release-agent`. Ignore subagent events and keep only the latest identifiers, timestamp and status per terminal in SQLite. Without SQLite, report explicit events and ignore idle notifications.
 
 ## Watch out
 
