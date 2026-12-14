@@ -14,7 +14,7 @@ export default class GigaCode extends View {
         const list = await knownAgents({ on: this.space?.machine });
         const entry = list.find(a => a.key === "gigacode");
         this.icon = entry?.icon;
-        if (!entry) this.message = "Run install.py from herdr-gigacode to add the menu entry and hooks.";
+        if (!entry) this.message = "Run the herdr-gigacode installer to add the menu entry and hooks.";
         else if (!entry.installed) this.message = `Can't find ${entry.run[0]} on PATH in this space.`;
         else this.argv = entry.run;
       } catch {

@@ -1,0 +1,33 @@
+#!/bin/sh
+# Locate Node before starting the JS installer or hook. Never pin a CLI release.
+set -eu
+unset NODE_OPTIONS NODE_PATH
+
+use_runtime() {
+    if [ -f "$1" ] && [ -x "$1" ]; then
+        exec "$@"
+    fi
+}
+
+# The packaged CLI passes its launcher path to hooks on supported versions.
+if [ "${GIGACODE_PACKAGED_LAUNCH:-}" = 1 ]; then
+    case "${QWEN_CODE_CLI:-}" in
+        /*/bin/gigacode|/*/action-bin/gigacode)
+            use_runtime "${QWEN_CODE_CLI%/*/*}/runtime/node/bin/node" "$@" ;;
+    esac
+fi
+
+root="${HOME:-}/.local/opt/gigacode-cli"
+if [ -r "$root/current-version.txt" ]; then
+    IFS= read -r version < "$root/current-version.txt" || :
+    case "$version" in
+        ''|.|..|*/*) ;;
+        *) use_runtime "$root/$version/runtime/node/bin/node" "$@" ;;
+    esac
+fi
+
+if command -v node >/dev/null 2>&1; then
+    exec node "$@"
+fi
+echo "No Node.js runtime found. Add node to PATH or install the GigaCode bundle." >&2
+exit 127
