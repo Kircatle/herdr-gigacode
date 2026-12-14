@@ -1,0 +1,82 @@
+import json
+import os
+import shlex
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from herdr_gigacode import STATES
+
+
+class InstallTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name) / "developer's home"
+        self.profile = self.home / "desktop"
+        self.settings = self.home / "cli" / "settings.json"
+        self.programs = self.profile / "programs.json"
+        self.settings.parent.mkdir(parents=True)
+        self.profile.mkdir()
+        self.env = dict(PATH=os.environ["PATH"], HOME=str(self.home),
+                        HERDR_APP_HOME=str(self.profile), GIGACODE_HOME=str(self.settings.parent))
+
+    def install(self, *args, check=True):
+        return subprocess.run(
+            [sys.executable, str(Path(__file__).with_name("install.py").resolve()), *args],
+            cwd=self.home, env=self.env, capture_output=True, text=True, check=check,
+        )
+
+    def test_merge_backup_and_repeat(self):
+        old = {"name": "existing", "type": "command", "command": "true"}
+        existing = {"model": {"name": "test"}, "hooks": {"Stop": [{"hooks": [old]}]}}
+        original = json.dumps(existing)
+        self.settings.write_text(original)
+        self.programs.write_text('{"programs":{"gigacode":{"run":["custom"]},"other":{}}}')
+        self.install("--dry-run")
+        self.assertEqual(self.settings.read_text(), original)
+        self.assertFalse((self.profile / "assets").exists())
+
+        self.install()
+        programs = json.loads(self.programs.read_text())["programs"]
+        self.assertIn("other", programs)
+        self.assertEqual(programs["gigacode"]["run"], ["custom"])
+        self.assertTrue((self.profile / programs["gigacode"]["icon"]).is_file())
+        config = json.loads(self.settings.read_text())
+        self.assertEqual(config["model"], existing["model"])
+        self.assertEqual(config["hooks"]["Stop"][0]["hooks"], [old])
+        self.assertEqual(set(config["hooks"]), set(STATES))
+        for groups in config["hooks"].values():
+            hook, = groups[-1]["hooks"]
+            self.assertEqual(hook["name"], "herdr-gigacode")
+            self.assertTrue(Path(shlex.split(hook["command"])[-1]).is_file())
+        self.assertIn("up to date", self.install().stdout)
+        backup, = self.settings.parent.glob("herdr-gigacode-backup-*/settings.json")
+        self.assertEqual(backup.read_text(), original)
+
+    def test_invalid_settings_change_nothing(self):
+        for broken in ("{", "[]", '{"hooks":{"SessionStart":{}}}'):
+            self.settings.write_text(broken)
+            result = self.install(check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(str(self.settings), result.stderr)
+            self.assertEqual(self.settings.read_text(), broken)
+            self.assertFalse(self.programs.exists())
+
+    def test_split_install(self):
+        self.install("--desktop-only")
+        self.assertFalse(self.settings.exists())
+        first = self.programs.read_bytes()
+        self.assertEqual(json.loads(first)["programs"]["gigacode"]["run"], ["gigacode"])
+        self.install("--hooks-only")
+        self.assertEqual(first, self.programs.read_bytes())
+        command = json.loads(self.settings.read_text())["hooks"]["Stop"][0]["hooks"][0]["command"]
+        result = subprocess.run(["/bin/sh", "-c", command], input='{"hook_event_name":"Stop"}',
+                                env=self.env, capture_output=True, text=True, check=True)
+        self.assertEqual((result.stdout, result.stderr), ("", ""))
+
+
+if __name__ == "__main__":
+    unittest.main()
