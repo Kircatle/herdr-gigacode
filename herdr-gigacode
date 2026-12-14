@@ -1,0 +1,7 @@
+#!/usr/bin/env sh
+# Managed by herdr-gigacode.
+# Identify the tab before Node starts. SessionStart and later hooks take over.
+if [ -n "$HC_TERMINAL_ID" ] && [ -t 1 ] && command -v gigacode >/dev/null 2>&1; then
+    printf '\033]7501;state=idle:app=gigacode\033\\'
+fi
+exec gigacode "$@"

@@ -33,6 +33,27 @@ def encode(value):
     return (json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode()
 
 
+def launcher_files():
+    # Herdr checks run[0] in each machine's PATH. Keep direct launches working
+    # when the user bin directory isn't on PATH or the name is already taken.
+    directory = Path.home() / ".local" / "bin"
+    if os.name != "posix" or not shutil.which("gigacode"):
+        return {}
+    if directory not in map(Path, os.get_exec_path()):
+        print(f"Note: {directory} is not on PATH. Keeping direct launch.", file=sys.stderr)
+        return {}
+    target = directory / NAME
+    existing = shutil.which(NAME)
+    conflict = target.is_symlink() or (existing and Path(existing) != target)
+    if not conflict and target.exists():
+        marker = b"#!/usr/bin/env sh\n# Managed by herdr-gigacode.\n"
+        conflict = not target.is_file() or not target.read_bytes().startswith(marker)
+    if conflict:
+        print(f"Warning: {NAME} is already in use. Keeping direct launch.", file=sys.stderr)
+        return {}
+    return {target: (ROOT / NAME).read_bytes()}
+
+
 def desktop_files(profile):
     path = profile / "programs.json"
     config = load(path)
@@ -43,6 +64,22 @@ def desktop_files(profile):
     entry = programs.setdefault("gigacode", {})
     for key, value in defaults.items():
         entry.setdefault(key, value)
+    launcher = {}
+    if entry["run"] in (defaults["run"], [NAME]):
+        aliases = entry.get("match", [])
+        if not isinstance(aliases, list):
+            raise ValueError(f"Expected a list for programs.gigacode.match in {path}")
+        launcher = launcher_files()
+        if launcher:
+            entry["run"] = [NAME]
+            if NAME not in aliases:
+                entry["match"] = [*aliases, NAME]
+        elif entry["run"] == [NAME]:
+            entry["run"] = defaults["run"]
+            if NAME in aliases:
+                aliases.remove(NAME)
+                if not aliases:
+                    del entry["match"]
     # Migrate the old monochrome icon without changing a custom icon's styling.
     if entry["icon"] == defaults["icon"]:
         entry["tint"] = defaults["tint"]
@@ -50,6 +87,7 @@ def desktop_files(profile):
             entry["tile"] = defaults["tile"]
     icon = Path(defaults["icon"])
     return {
+        **launcher,
         profile / icon: (ROOT / icon).read_bytes(),
         path: encode(config),
     }
@@ -87,7 +125,8 @@ def hook_files(home):
 
 
 def apply(files, dry_run):
-    changes = {p: data for p, data in files.items() if not p.exists() or p.read_bytes() != data}
+    changes = {p: data for p, data in files.items()
+               if not p.exists() or p.read_bytes() != data or (p.name == NAME and not os.access(p, os.X_OK))}
     if not changes:
         print("GigaCode integration is up to date.")
         return
@@ -109,7 +148,9 @@ def apply(files, dry_run):
             temp = Path(tmp.name)
         try:
             temp.write_bytes(data)
-            if target.exists():
+            if path.name == NAME:
+                temp.chmod(0o700)
+            elif target.exists():
                 temp.chmod(stat.S_IMODE(target.stat().st_mode))
             os.replace(temp, target)
         finally:
@@ -120,16 +161,14 @@ def apply(files, dry_run):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--hooks-only", action="store_true", help="install only the GigaCode hooks")
-    mode.add_argument("--desktop-only", action="store_true", help="install only the Desktop menu entry and icon")
+    mode.add_argument("--hooks-only", action="store_true", help="install hooks and the SSH launcher without Desktop files")
+    mode.add_argument("--desktop-only", action="store_true", help="install the Desktop launcher and icon without hooks")
     parser.add_argument("--dry-run", action="store_true", help="list changes without writing files")
     args = parser.parse_args()
     config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
     profile = Path(os.environ.get("HERDR_APP_HOME") or config / "herdr-app").expanduser()
     home = Path(os.environ.get("GIGACODE_HOME") or os.environ.get("QWEN_HOME") or Path.home() / ".gigacode")
-    files = {}
-    if not args.hooks_only:
-        files.update(desktop_files(profile))
+    files = launcher_files() if args.hooks_only else desktop_files(profile)
     if not args.desktop_only:
         if os.name != "posix":
             parser.error("Status hooks require macOS or Linux. Use --desktop-only for the launcher.")

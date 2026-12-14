@@ -30,28 +30,39 @@ class InstallTests(unittest.TestCase):
             cwd=self.home, env=self.env, capture_output=True, text=True, check=check,
         )
 
+    def local_bin(self):
+        directory = self.home / ".local" / "bin"
+        directory.mkdir(parents=True)
+        self.env["PATH"] = os.pathsep.join([str(directory), os.defpath])
+        return directory
+
     def test_standalone_install_survives_removing_sources(self):
         root = Path(__file__).resolve().parent
         entry = json.loads((root / "programs.json").read_text())["programs"]["gigacode"]
         icon = Path(entry["icon"])
         self.assertFalse(icon.is_absolute())
         self.assertNotIn("..", icon.parts)
+        cli = self.local_bin() / "gigacode"
+        cli.write_text("#!/bin/sh\necho standalone\n")
+        cli.chmod(0o755)
         with tempfile.TemporaryDirectory() as directory:
             package = Path(directory)
-            for relative in ("programs.json", "herdr_gigacode.py", "install.py", icon):
+            for relative in ("programs.json", "herdr_gigacode.py", "herdr-gigacode", "install.py", icon):
                 target = package / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(root / relative, target)
-            env = {"HOME": str(self.home), "PATH": os.environ["PATH"]}
+            env = {"HOME": str(self.home), "PATH": self.env["PATH"]}
             subprocess.run([sys.executable, str(package / "install.py")], cwd=self.home,
                            env=env, capture_output=True, check=True)
 
         profile = self.home / ".config" / "herdr-app"
         installed = json.loads((profile / "programs.json").read_text())["programs"]["gigacode"]
-        self.assertEqual(installed, entry)
+        self.assertEqual(installed, dict(entry, run=["herdr-gigacode"], match=["herdr-gigacode"]))
+        self.assertEqual(subprocess.check_output(installed["run"], env=env), b"standalone\n")
         self.assertEqual((profile / installed["icon"]).read_bytes(), (root / icon).read_bytes())
         settings = json.loads((self.home / ".gigacode" / "settings.json").read_text())
         command = settings["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+        env["PATH"] += os.pathsep + os.environ["PATH"]
         subprocess.run(shlex.split(command), cwd=self.home, env=env, check=True,
                        input=b'{"hook_event_name":"SessionStart"}', capture_output=True)
 
@@ -75,6 +86,7 @@ class InstallTests(unittest.TestCase):
             self.assertEqual(custom[key], value)
 
     def test_launcher_follows_path_without_reinstalling(self):
+        directory = self.local_bin()
         paths = []
         for label in ("first", "second"):
             folder = self.home / label
@@ -83,12 +95,78 @@ class InstallTests(unittest.TestCase):
             cli.write_text(f'#!/bin/sh\ntest "$#" -eq 0 || exit 1\necho {label}\n')
             cli.chmod(0o755)
             paths.append(str(folder))
-        self.env["PATH"] = os.pathsep.join([*paths, os.environ["PATH"]])
+        self.env["PATH"] = os.pathsep.join([str(directory), *paths, os.defpath])
         self.install()
         run = json.loads(self.programs.read_text())["programs"]["gigacode"]["run"]
+        self.assertEqual(run, ["herdr-gigacode"])
         self.assertEqual(subprocess.check_output(run, env=self.env, text=True), "first\n")
-        self.env["PATH"] = os.pathsep.join([*reversed(paths), os.environ["PATH"]])
+        self.env["PATH"] = os.pathsep.join([str(directory), *reversed(paths), os.defpath])
         self.assertEqual(subprocess.check_output(run, env=self.env, text=True), "second\n")
+
+    @unittest.skipUnless(os.name == "posix", "requires a pseudo-terminal")
+    def test_early_identity_only_in_herdr_tty(self):
+        import pty
+
+        directory = self.local_bin()
+        cli = directory / "gigacode"
+        cli.write_text("""#!/bin/sh
+printf '<%s>' "$@"
+exit 19
+""")
+        cli.chmod(0o755)
+        self.programs.write_text('{"programs":{"gigacode":{"run":["gigacode"],"match":["mine"]}}}')
+        self.install("--desktop-only", "--dry-run")
+        launcher = directory / "herdr-gigacode"
+        self.assertFalse(launcher.exists())
+        self.install("--desktop-only")
+        self.assertFalse(self.settings.exists())
+        entry = json.loads(self.programs.read_text())["programs"]["gigacode"]
+        self.assertEqual(entry["match"], ["mine", "herdr-gigacode"])
+        self.assertEqual(entry["run"], ["herdr-gigacode"])
+        self.assertIn("up to date", self.install("--desktop-only").stdout)
+
+        args = [*entry["run"], "a b", "$HOME", ""]
+        output = b"<a b><$HOME><>"
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        for inside in (False, True):
+            if inside:
+                self.env["HC_TERMINAL_ID"] = "t1"
+            result = subprocess.run(args, env=self.env, stdout=slave, stderr=subprocess.PIPE)
+            self.assertEqual(result.returncode, 19, result.stderr)
+            prefix = b"\x1b]7501;state=idle:app=gigacode\x1b\\" if inside else b""
+            self.assertEqual(os.read(master, 1024), prefix + output)
+        self.assertEqual(subprocess.run(args, env=self.env, capture_output=True).stdout, output)
+
+    def test_split_install_for_ssh_and_fallback(self):
+        directory = self.local_bin()
+        cli = directory / "gigacode"
+        cli.write_text("#!/bin/sh\nexit 0\n")
+        cli.chmod(0o755)
+        launcher = directory / "herdr-gigacode"
+        self.install("--hooks-only")
+        self.assertTrue(os.access(launcher, os.X_OK))
+        self.assertFalse(self.programs.exists())
+        launcher.chmod(0o600)
+        self.programs.write_text('{"programs":{"gigacode":{"match":["mine"]}}}')
+        self.install("--desktop-only")
+        self.assertTrue(os.access(launcher, os.X_OK))
+        self.env["PATH"] = os.defpath
+        self.install("--desktop-only")
+        entry = json.loads(self.programs.read_text())["programs"]["gigacode"]
+        self.assertEqual(entry["run"], ["gigacode"])
+        self.assertEqual(entry["match"], ["mine"])
+
+    def test_launcher_never_replaces_an_unrelated_command(self):
+        directory = self.local_bin()
+        for name in ("gigacode", "herdr-gigacode"):
+            path = directory / name
+            path.write_text("#!/bin/sh\nexit 0\n")
+            path.chmod(0o755)
+        self.install()
+        self.assertEqual((directory / "herdr-gigacode").read_text(), "#!/bin/sh\nexit 0\n")
+        self.assertEqual(json.loads(self.programs.read_text())["programs"]["gigacode"]["run"], ["gigacode"])
 
     def test_upgrade_removes_only_our_old_default_timeout(self):
         self.install()
