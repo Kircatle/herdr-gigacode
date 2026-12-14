@@ -47,7 +47,8 @@ class InstallTests(unittest.TestCase):
         cli.chmod(0o755)
         with tempfile.TemporaryDirectory() as directory:
             package = Path(directory)
-            for relative in ("programs.json", "herdr_gigacode.py", "herdr-gigacode", "install.py", icon):
+            for relative in ("programs.json", "herdr_gigacode.py", "herdr-gigacode", "install.py", icon,
+                             "mods/herdr-gigacode/main.js", "mods/herdr-gigacode/mod.json"):
                 target = package / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(root / relative, target)
@@ -60,11 +61,26 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(installed, dict(entry, run=["herdr-gigacode"], match=["herdr-gigacode"]))
         self.assertEqual(subprocess.check_output(installed["run"], env=env), b"standalone\n")
         self.assertEqual((profile / installed["icon"]).read_bytes(), (root / icon).read_bytes())
+        mod = profile / "mods" / "herdr-gigacode"
+        manifest = json.loads((mod / "mod.json").read_text())
+        self.assertEqual(manifest["place"], "none")
+        self.assertEqual(manifest["palette"][0]["args"]["name"], mod.name)
+        self.assertEqual((mod / "main.js").read_bytes(), (root / "mods" / mod.name / "main.js").read_bytes())
         settings = json.loads((self.home / ".gigacode" / "settings.json").read_text())
         command = settings["hooks"]["SessionStart"][0]["hooks"][0]["command"]
         env["PATH"] += os.pathsep + os.environ["PATH"]
         subprocess.run(shlex.split(command), cwd=self.home, env=env, check=True,
                        input=b'{"hook_event_name":"SessionStart"}', capture_output=True)
+
+    def test_palette_mod_preserves_an_existing_folder(self):
+        mod = self.profile / "mods" / "herdr-gigacode"
+        mod.mkdir(parents=True)
+        (mod / "main.js").write_text("// Personal mod")
+        result = self.install("--desktop-only")
+        self.assertIn(str(mod), result.stderr)
+        self.assertEqual((mod / "main.js").read_text(), "// Personal mod")
+        self.assertFalse((mod / "mod.json").exists())
+        self.assertTrue(self.programs.is_file())
 
     def test_upgrade_uses_color_and_preserves_custom_icon(self):
         original = {"icon": "assets/herdr-gigacode/gigacode.svg", "tint": True,
@@ -148,6 +164,7 @@ exit 19
         self.install("--hooks-only")
         self.assertTrue(os.access(launcher, os.X_OK))
         self.assertFalse(self.programs.exists())
+        self.assertFalse((self.profile / "mods").exists())
         launcher.chmod(0o600)
         self.programs.write_text('{"programs":{"gigacode":{"match":["mine"]}}}')
         self.install("--desktop-only")
@@ -195,6 +212,7 @@ exit 19
         self.install("--dry-run")
         self.assertEqual(self.settings.read_text(), original)
         self.assertFalse((self.profile / "assets").exists())
+        self.assertFalse((self.profile / "mods").exists())
 
         self.install()
         programs = json.loads(self.programs.read_text())["programs"]

@@ -54,6 +54,20 @@ def launcher_files():
     return {target: (ROOT / NAME).read_bytes()}
 
 
+def mod_files(profile):
+    """Install the palette launcher without overwriting another mod or local edits."""
+    source = ROOT / "mods" / NAME
+    target = profile / "mods" / NAME
+    files = {target / name: (source / name).read_bytes() for name in ("mod.json", "main.js")}
+    if target.is_symlink() or target.exists():
+        if target.is_symlink() or not all(
+            p.is_file() and not p.is_symlink() and p.read_bytes() == data for p, data in files.items()
+        ):
+            print(f"Warning: keeping existing {target}. Install the palette mod under a free name.", file=sys.stderr)
+        return {}
+    return files
+
+
 def desktop_files(profile):
     path = profile / "programs.json"
     config = load(path)
@@ -90,6 +104,7 @@ def desktop_files(profile):
         **launcher,
         profile / icon: (ROOT / icon).read_bytes(),
         path: encode(config),
+        **mod_files(profile),
     }
 
 
@@ -162,7 +177,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--hooks-only", action="store_true", help="install hooks and the SSH launcher without Desktop files")
-    mode.add_argument("--desktop-only", action="store_true", help="install the Desktop launcher and icon without hooks")
+    mode.add_argument("--desktop-only", action="store_true", help="install the Desktop menu, palette launcher and icon without hooks")
     parser.add_argument("--dry-run", action="store_true", help="list changes without writing files")
     args = parser.parse_args()
     config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")

@@ -1,0 +1,12 @@
+{
+  "place": "none",
+  "overlay": { "kind": "dialog", "width": 360 },
+  "palette": [
+    {
+      "title": "GigaCode launcher",
+      "command": "mod.open",
+      "args": { "name": "herdr-gigacode" },
+      "words": "start agent cli"
+    }
+  ]
+}

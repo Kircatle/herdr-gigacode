@@ -10,11 +10,23 @@ Launch **GigaCode CLI** from **+ → GigaCode** in Herdr Desktop. The tab shows 
 
 ## Installation
 
+### Install with a coding agent
+
+Paste this one line into a coding agent that can access your Herdr profile and run local commands.
+
+```text
+Read ~/.config/herdr-app/AGENTS.md, then add this mod: https://github.com/Kircatle/herdr-gigacode
+```
+
+The [recipe](RECIPE.md) guides the agent through installing the palette mod, menu entry, icon and GigaCode hooks. It keeps your layout and shortcuts. If you use a custom Herdr profile, replace the path to `AGENTS.md` in the prompt.
+
+### Requirements
+
 For a full install on macOS or Linux, you need Git, Python 3.8 or later with the standard `sqlite3` module, and a working GigaCode CLI. If you need the CLI, install the distribution your organization provides and run it once to set up access.
 
 **Herdr can launch any installed version of GigaCode CLI.** The launcher looks up `gigacode` on the current machine's `PATH` each time you start a session. Run `command -v gigacode` in a Herdr terminal to check which executable your shell finds. Live status depends on the hook events your version supports.
 
-### Herdr Desktop
+### Install from a terminal
 
 For the GigaCode name and icon to appear as soon as the tab opens, make sure `~/.local/bin` is on your shell's `PATH` before installing.
 
@@ -24,7 +36,7 @@ cd herdr-gigacode
 python3 install.py
 ```
 
-Choose **+ → GigaCode** to start a new session with the hooks enabled. The installer copies everything it needs, so you can move or delete the checkout afterward.
+Choose **+ → GigaCode** or open **GigaCode launcher** in the command palette and press Enter. The installer copies everything it needs, so you can move or delete the checkout afterward.
 
 ### Other setups
 
@@ -32,11 +44,11 @@ Run these commands from the repository root. Add `--dry-run` to any install comm
 
 | Setup | Command |
 | --- | --- |
-| Desktop launcher and icon only, including CLI versions without hooks | `python3 install.py --desktop-only` |
+| Desktop menu, palette launcher and icon without CLI hooks | `python3 install.py --desktop-only` |
 | Herdr TUI (`herdr`) or herdr-core (`hc`) | `python3 install.py --hooks-only` |
 | GigaCode on an SSH host | Run `python3 install.py --desktop-only` locally. Clone this repository on the remote host and run `python3 install.py --hooks-only` there. |
 
-`--desktop-only` leaves your GigaCode settings untouched. Native Windows installations support the Desktop menu only.
+`--desktop-only` leaves your GigaCode settings untouched. Use it for native Windows installations and CLI versions without hooks.
 
 `--hooks-only` leaves the Desktop profile untouched. It also installs the launcher for SSH when available. If your local `programs.json` uses `"run": ["herdr-gigacode"]`, check that `command -v herdr-gigacode` succeeds on the remote host. To launch the CLI directly on every machine, set `"run": ["gigacode"]` in the local profile.
 
@@ -77,6 +89,7 @@ In Desktop, the hook sends an OSC 7501 escape sequence to the session's terminal
 
 ## What the installer changes
 
+- **Command palette.** The [Herdr mod](mods/herdr-gigacode) adds **GigaCode launcher** without docking a panel. The installer preserves an existing mod folder with different contents. If the name is taken, follow the [recipe](RECIPE.md#watch-out) to install the new mod under a free name.
 - **Desktop profile.** The installer adds GigaCode to Herdr's [program table](https://github.com/herdrdev/herdr-app/blob/v0.1.21/defaults/AGENTS.md#programs-programsjson) and copies the icon to `assets/herdr-gigacode/gigacode.svg` inside the profile. It upgrades the previous monochrome icon and preserves custom launch commands and icons at other paths.
 - **Launcher.** On macOS and Linux, the installer copies `herdr-gigacode` to `~/.local/bin` when that directory is on `PATH`, `gigacode` is available and the launcher name is free. It updates the default menu command and adds `herdr-gigacode` to `match`. Otherwise, the menu runs `gigacode` directly. The CLI itself and Herdr's rules for identifying Node.js stay unchanged.
 - **GigaCode settings.** The installer merges command hooks named `herdr-gigacode` into `~/.gigacode/settings.json` and copies the handler to `~/.gigacode/hooks/herdr_gigacode.py`. It preserves other settings and hooks. Running the installer again won't duplicate the hooks.
@@ -110,7 +123,7 @@ The installer removes the old `"timeout": 3` setting from this integration's hoo
 
 1. In the CLI settings, remove only the command hooks named `herdr-gigacode` and any groups this leaves empty.
 2. In the Desktop profile, remove `programs.gigacode` from `programs.json`. If the entry existed before installation, restore its previous values from the backup.
-3. Remove the installed hook script, SQLite database, icon and `~/.local/bin/herdr-gigacode` launcher if the installer created them.
+3. Remove the installed hook script, SQLite database, icon, `mods/herdr-gigacode/` folder in the Desktop profile and `~/.local/bin/herdr-gigacode` launcher if the installer created them.
 
 ## Tests
 
