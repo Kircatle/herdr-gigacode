@@ -29,6 +29,40 @@ class InstallTests(unittest.TestCase):
             cwd=self.home, env=self.env, capture_output=True, text=True, check=check,
         )
 
+    def test_launcher_follows_path_without_reinstalling(self):
+        paths = []
+        for label in ("first", "second"):
+            folder = self.home / label
+            folder.mkdir()
+            cli = folder / "gigacode"
+            cli.write_text(f'#!/bin/sh\ntest "$#" -eq 0 || exit 1\necho {label}\n')
+            cli.chmod(0o755)
+            paths.append(str(folder))
+        self.env["PATH"] = os.pathsep.join([*paths, os.environ["PATH"]])
+        self.install()
+        run = json.loads(self.programs.read_text())["programs"]["gigacode"]["run"]
+        self.assertEqual(subprocess.check_output(run, env=self.env, text=True), "first\n")
+        self.env["PATH"] = os.pathsep.join([*reversed(paths), os.environ["PATH"]])
+        self.assertEqual(subprocess.check_output(run, env=self.env, text=True), "second\n")
+
+    def test_upgrade_removes_only_our_old_default_timeout(self):
+        self.install()
+        config = json.loads(self.settings.read_text())
+        hooks = config["hooks"]
+        for groups in hooks.values():
+            self.assertNotIn("timeout", groups[0]["hooks"][0])
+        hooks["Stop"][0]["hooks"][0]["timeout"] = 3
+        custom = {"type": "command", "name": "other", "command": "true", "timeout": 3}
+        hooks["Stop"][0]["hooks"].append(custom)
+        hooks["SessionStart"][0]["hooks"][0]["timeout"] = 7
+        self.settings.write_text(json.dumps(config))
+        self.install()
+        updated = json.loads(self.settings.read_text())["hooks"]
+        self.assertNotIn("timeout", updated["Stop"][0]["hooks"][0])
+        self.assertEqual(updated["Stop"][0]["hooks"][1], custom)
+        self.assertEqual(updated["SessionStart"][0]["hooks"][0]["timeout"], 7)
+        self.assertIn("up to date", self.install().stdout)
+
     def test_merge_backup_and_repeat(self):
         old = {"name": "existing", "type": "command", "command": "true"}
         existing = {"model": {"name": "test"}, "hooks": {"Stop": [{"hooks": [old]}]}}

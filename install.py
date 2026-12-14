@@ -70,9 +70,13 @@ def hook_files(home):
             for hook in group["hooks"]:
                 if isinstance(hook, dict) and hook.get("name") == NAME and hook.get("type") == "command":
                     hook["command"] = command
+                    # The old installer wrote 3 seconds. Some CLIs read it as 3 ms.
+                    # Let each CLI supply its default and keep other user values.
+                    if hook.get("timeout") == 3:
+                        del hook["timeout"]
                     found = True
         if not found:
-            groups.append({"hooks": [{"name": NAME, "type": "command", "command": command, "timeout": 3}]})
+            groups.append({"hooks": [{"name": NAME, "type": "command", "command": command}]})
     return {script: (ROOT / script.name).read_bytes(), path: encode(config)}
 
 
