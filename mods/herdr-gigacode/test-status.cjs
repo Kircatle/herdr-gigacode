@@ -101,6 +101,57 @@ test("brief idle notices between tool calls never interrupt Working", needsSQLit
   checkCore("working", "working", "working", "working", "done");
 });
 
+test("a shell retry after a settled idle notice stays working throughout sleep", needsSQLite, t => {
+  const { emit, idle, checkCore } = fixture(t);
+  const at = seconds => ({ timestamp: new Date(seconds * 1000).toISOString() });
+  const shell = { tool_name: "Shell", tool_use_id: "sleep", tool_input: { command: "sleep 30" } };
+  emit("UserPromptSubmit", at(0));
+  // The first attempt can fail validation before any tool hook runs.
+  idle(at(1));
+  emit("PreToolUse", { ...shell, ...at(0) });
+  emit("PreToolUse", { ...shell, session_id: "other", ...at(2) });
+  emit("PostToolUse", { ...shell, ...at(2) });
+  checkCore("working", "idle");
+  emit("PreToolUse", { ...shell, ...at(3) });
+  idle(at(12));
+  checkCore("working", "idle", "working");
+  emit("PostToolUse", { ...shell, ...at(33) });
+  emit("Stop", at(34));
+  idle(at(35));
+  checkCore("working", "idle", "working", "working", "done");
+});
+
+test("idle waits for all running tools, including overlapping calls and failures", needsSQLite, t => {
+  const { emit, idle, checkCore } = fixture(t);
+  const first = { tool_use_id: "first" }, second = { tool_call_id: "second" };
+  emit("UserPromptSubmit");
+  emit("PreToolUse", first);
+  idle();
+  emit("PreToolUse", second);
+  emit("PostToolUseFailure", first);
+  idle();
+  checkCore("working", "working", "working", "working");
+  emit("PostToolUse", second);
+  idle();
+  checkCore("working", "working", "working", "working", "working", "idle");
+});
+
+test("tool starts cannot undo an explicit stop, interruption or reset", needsSQLite, t => {
+  const { emit, idle, checkCore } = fixture(t);
+  const tool = { tool_use_id: "running" };
+  for (const end of ["Stop", "StopFailure", "PostToolUseFailure", "SessionEnd"]) {
+    emit("UserPromptSubmit");
+    emit("PreToolUse", tool);
+    emit(end, { ...tool, is_interrupt: true, reason: "clear" });
+    idle();
+    emit("PreToolUse", { tool_use_id: "late" });
+  }
+  emit("UserPromptSubmit");
+  idle();
+  checkCore("working", "working", "done", "working", "working", "error",
+    "working", "working", "idle", "working", "working", "idle", "working", "idle");
+});
+
 test("only an unconfirmed idle notice waits, independently per terminal", needsSQLite, t => {
   const { emit, idle, checkCore, options } = fixture(t);
   let confirm;
@@ -169,13 +220,14 @@ test("internal prompts such as suggested follow-ups do not start a user turn", t
 test("a failed terminal write lets the next idle notice clear the spinner", needsSQLite, t => {
   const { emit, idle, checkCore, options } = fixture(t);
   emit("UserPromptSubmit");
+  emit("PreToolUse", { tool_use_id: "unfinished" });
   const { write, run } = options;
   options.write = () => false;
   options.run = () => ({ stdout: "2 ttys001" });
   emit("Stop");
   Object.assign(options, { write, run });
   idle();
-  checkCore("working", "idle");
+  checkCore("working", "working", "idle");
 });
 
 test("idle repairs a lost final report only for the same still-busy core terminal", needsSQLite, t => {

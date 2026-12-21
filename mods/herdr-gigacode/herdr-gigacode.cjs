@@ -110,6 +110,7 @@ function publish({ database, terminal, event, state, report, current }, pending)
   const { hook_event_name: name, session_id: session = null, timestamp: stamp = null } = event;
   const idleNotice = name === "Notification" && state === "idle";
   const tool = name === "PreToolUse" || name === "PostToolUse" || name === "PostToolUseFailure";
+  const toolId = [event.tool_use_id, event.tool_call_id].find(id => typeof id === "string" && id) ?? "";
   let db;
   let sent = false;
   try {
@@ -120,7 +121,10 @@ function publish({ database, terminal, event, state, report, current }, pending)
       BEGIN IMMEDIATE;
       CREATE TABLE IF NOT EXISTS latest (
         terminal TEXT PRIMARY KEY, session TEXT, stamp TEXT, state TEXT
-      )`);
+      );
+      CREATE TABLE IF NOT EXISTS running_tools (
+        terminal TEXT, id TEXT, PRIMARY KEY (terminal, id)
+      ) WITHOUT ROWID`);
     const last = db.prepare("SELECT rowid, session, stamp, state FROM latest WHERE terminal=?").get(terminal);
     // INSERT OR REPLACE gives each accepted event a new rowid, even when
     // the state stays working and the timestamps are absent or identical.
@@ -130,21 +134,36 @@ function publish({ database, terminal, event, state, report, current }, pending)
       if (name !== "SessionStart" && name !== "UserPromptSubmit") {
         if (session && last.session && session !== last.session) return;
         if (last.state === "clear" && name !== "SessionEnd") return;
-        // A tool may resume a blocked turn, but cannot start another one.
-        if (tool && !active(last.state)) return;
+        // A retry can start after the prompt has already appeared between
+        // calls. Only a new invocation can resume it, never a late result.
+        const retry = last.state === "idle_prompt" && name === "PreToolUse" && toolId !== "";
+        if (tool && !active(last.state) && !retry) return;
       }
     }
     if (idleNotice && !pending && (!last || active(last.state))) return { rowid: last?.rowid };
+    if (idleNotice && db.prepare("SELECT 1 FROM running_tools WHERE terminal=?").get(terminal)) return;
     if (idleNotice && !active(last?.state)) {
       // Preserve the result on idle, retrying it only if core still shows work.
       if (!active(current(stamp))) return;
       if (last?.state === "done" || last?.state === "error") state = last.state;
     }
-    db.prepare("INSERT OR REPLACE INTO latest (terminal, session, stamp, state) VALUES (?, ?, ?, ?)")
-      .run(terminal, session, stamp, state);
+    // A quiet shell command is still running. Track only invocation IDs so
+    // one tool finishing cannot clear another one's protection against idle.
+    if (name === "UserPromptSubmit" || !active(state)) {
+      db.prepare("DELETE FROM running_tools WHERE terminal=?").run(terminal);
+    } else if (name === "PreToolUse") {
+      db.prepare("INSERT OR IGNORE INTO running_tools VALUES (?, ?)").run(terminal, toolId);
+    } else if (tool) {
+      db.prepare("DELETE FROM running_tools WHERE terminal=? AND id=?").run(terminal, toolId);
+    }
     sent = true;
-    // Roll back an undelivered Stop so idle_prompt can still end the turn.
-    if (report(state) === false) return;
+    // Release finished tools even if the tty write failed. Leave the last
+    // delivered status intact so idle_prompt can still repair a missed Stop.
+    if (report(state) !== false) {
+      const fallback = idleNotice && (active(last?.state) || last?.state === "idle_prompt");
+      db.prepare("INSERT OR REPLACE INTO latest (terminal, session, stamp, state) VALUES (?, ?, ?, ?)")
+        .run(terminal, session, stamp, fallback ? "idle_prompt" : state);
+    }
     db.exec("COMMIT");
   } catch {
     if (sent) return;

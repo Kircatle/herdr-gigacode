@@ -91,7 +91,7 @@ Merge the `gigacode` entry from [programs.json](mods/herdr-gigacode/programs.jso
 
 GigaCode can run a `PermissionRequest` check even when no dialog opens. Herdr waits for the dialog notification before showing **Needs you**. After approval, `PreToolUse` switches the status back to **Working** when execution starts. If the CLI skips that event, the tool result can still restore **Working**.
 
-GigaCode can briefly return to the input box between tool calls. When `idle_prompt` is the only sign that work has stopped, the hook waits 600 ms and discards the notice if another status event arrived for that terminal. Permission requests, explicit interruptions and completed responses take effect immediately. A long-running task stays **Working** while the CLI is silent.
+GigaCode can return to the input box between tool calls. The hook waits 600 ms before accepting `idle_prompt` and discards it if another status event arrived for that terminal or a tool is still running. If a retry starts after that wait, its `PreToolUse` event with a tool ID restores **Working**. A command such as `sleep 30` stays **Working** for the whole wait. Permission dialogs, explicit interruptions and completed responses take effect immediately.
 
 Once a turn ends, late tool results and internal follow-up suggestions leave the status alone. When the CLI returns to the input box, the hook can check the terminal's status with `hc get` and repeat a missed completion report. The check uses the local core socket.
 
@@ -114,7 +114,7 @@ Use the same environment variables for installation and for running Herdr and Gi
 
 ### Privacy
 
-The hook reads events from standard input. It exits immediately outside Herdr and ignores subagent events that include an `agent_id`. To handle late notifications, it keeps one record per terminal in `hooks/herdr-gigacode.sqlite3` under the GigaCode settings directory. Each record contains terminal and session identifiers, a timestamp and the latest state. The hook never stores or transmits prompts, responses or tool output.
+The hook reads events from standard input. It exits immediately outside Herdr and ignores subagent events that include an `agent_id`. In `hooks/herdr-gigacode.sqlite3` under the GigaCode settings directory, it keeps terminal and session identifiers, a timestamp and the latest state per terminal. It also tracks the IDs of running tools until they finish or the turn ends. The hook never stores or transmits prompts, commands, responses or tool output.
 
 ## Troubleshooting
 
@@ -122,7 +122,7 @@ The hook reads events from standard input. It exits immediately outside Herdr an
 - **The tab briefly says Node.** The `herdr-gigacode` launcher identifies the tab before Node.js starts. Run it directly in a Desktop terminal or add `~/.local/bin` to `PATH` and rerun `sh run-node install.js --desktop-only` to update the menu. Running `gigacode` directly can show **Node** until the first `SessionStart` event.
 - **The CLI starts but the status doesn't change.** Check the hook list with `/hooks` in GigaCode. Hooks are disabled when `"disableAllHooks": true` is set or when the CLI runs with `--safe-mode` or `--bare`. If your organization restricts hooks, contact your administrator. Desktop terminals need `HC_TERMINAL_ID`. The TUI needs both `HERDR_PANE_ID` and `HERDR_SOCKET_PATH`.
 - **Working stays visible after a response or cancellation.** The hook uses `idle_prompt` as a fallback for a missing stop event. If the CLI sends neither event, the next prompt or exiting GigaCode updates the status. Reopening the Herdr window reconnects to the same terminal. To refresh a session that was already stuck before the update, reopen that GigaCode session from the CLI's session picker.
-- **Delayed notifications change the status.** Run `sh run-node -p "process.versions.sqlite"` from `mods/herdr-gigacode/`. Without SQLite, the hook can still use `hc get` to check a timestamped idle notification against the live terminal, but can't check the session history.
+- **Delayed notifications change the status.** Run `sh run-node -p "process.versions.sqlite"` from `mods/herdr-gigacode/`. Without SQLite, the hook can still use `hc get` to check a timestamped idle notification against the live terminal, but can't check the session history or track running tools.
 
 ## Update or uninstall
 
