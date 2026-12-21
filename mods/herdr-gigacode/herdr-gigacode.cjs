@@ -6,6 +6,9 @@ const { join } = require("node:path");
 const { isatty } = require("node:tty");
 const { spawnSync } = require("node:child_process");
 
+// The CLI can briefly show its prompt while handing tool results back to the model.
+const IDLE_GRACE_MS = 600;
+
 const STATES = Object.freeze({
   SessionStart: "idle",
   UserPromptSubmit: "working",
@@ -103,7 +106,7 @@ function reportTui(state, env, run) {
 
 const active = state => state === "working" || state === "blocked";
 
-function publish(database, terminal, event, state, report, current) {
+function publish({ database, terminal, event, state, report, current }, pending) {
   const { hook_event_name: name, session_id: session = null, timestamp: stamp = null } = event;
   const idleNotice = name === "Notification" && state === "idle";
   const tool = name === "PreToolUse" || name === "PostToolUse" || name === "PostToolUseFailure";
@@ -118,7 +121,10 @@ function publish(database, terminal, event, state, report, current) {
       CREATE TABLE IF NOT EXISTS latest (
         terminal TEXT PRIMARY KEY, session TEXT, stamp TEXT, state TEXT
       )`);
-    const last = db.prepare("SELECT session, stamp, state FROM latest WHERE terminal=?").get(terminal);
+    const last = db.prepare("SELECT rowid, session, stamp, state FROM latest WHERE terminal=?").get(terminal);
+    // INSERT OR REPLACE gives each accepted event a new rowid, even when
+    // the state stays working and the timestamps are absent or identical.
+    if (pending && pending.rowid !== last?.rowid) return;
     if (last) {
       if (stamp && last.stamp && stamp < last.stamp) return;
       if (name !== "SessionStart" && name !== "UserPromptSubmit") {
@@ -128,6 +134,7 @@ function publish(database, terminal, event, state, report, current) {
         if (tool && !active(last.state)) return;
       }
     }
+    if (idleNotice && !pending && (!last || active(last.state))) return { rowid: last?.rowid };
     if (idleNotice && !active(last?.state)) {
       // Preserve the result on idle, retrying it only if core still shows work.
       if (!active(current(stamp))) return;
@@ -142,6 +149,7 @@ function publish(database, terminal, event, state, report, current) {
   } catch {
     if (sent) return;
     // Without SQLite, use the live status when available.
+    if (idleNotice && !pending) return {};
     if (idleNotice && !active(current(stamp))) return;
     if (tool) {
       const live = current(stamp);
@@ -159,6 +167,7 @@ function main({
   database = join(__dirname, "herdr-gigacode.sqlite3"),
   write = writeTTY,
   run = spawnSync,
+  defer = setTimeout,
 } = {}) {
   let terminal, report;
   if (env.HC_TERMINAL_ID) {
@@ -174,7 +183,12 @@ function main({
 
   const event = read();
   const state = eventState(event);
-  if (state) publish(database, terminal, event, state, report, stamp => coreState(env, run, stamp));
+  if (!state) return;
+  const update = { database, terminal, event, state, report, current: stamp => coreState(env, run, stamp) };
+  const pending = publish(update);
+  // Notification hooks run asynchronously. Release SQLite before waiting so
+  // new work, permission dialogs and explicit stops can take effect immediately.
+  if (pending) defer(() => publish(update, pending), IDLE_GRACE_MS);
 }
 
 module.exports = { STATES, main };

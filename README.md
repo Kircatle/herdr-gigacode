@@ -91,7 +91,9 @@ Merge the `gigacode` entry from [programs.json](mods/herdr-gigacode/programs.jso
 
 GigaCode can run a `PermissionRequest` check even when no dialog opens. Herdr waits for the dialog notification before showing **Needs you**. After approval, `PreToolUse` switches the status back to **Working** when execution starts. If the CLI skips that event, the tool result can still restore **Working**.
 
-Once a turn ends, late tool results and internal follow-up suggestions leave the status alone. When the CLI returns to the input box, the hook can check the terminal's status with `hc get` and repeat a missed completion report. The check uses the local core socket. There is no timer that could mark a long-running task as finished.
+GigaCode can briefly return to the input box between tool calls. When `idle_prompt` is the only sign that work has stopped, the hook waits 600 ms and discards the notice if another status event arrived for that terminal. Permission requests, explicit interruptions and completed responses take effect immediately. A long-running task stays **Working** while the CLI is silent.
+
+Once a turn ends, late tool results and internal follow-up suggestions leave the status alone. When the CLI returns to the input box, the hook can check the terminal's status with `hc get` and repeat a missed completion report. The check uses the local core socket.
 
 In Desktop, the hook sends an OSC 7501 escape sequence to the session's terminal. In Herdr TUI, it calls `herdr pane report-agent` and `herdr pane release-agent`. The TUI uses `idle` for completion and `blocked` for errors. The integration reports status only. It leaves commands, permissions and model responses unchanged and doesn't display usage limits.
 

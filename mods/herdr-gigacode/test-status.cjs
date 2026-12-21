@@ -21,6 +21,7 @@ function fixture(t) {
   const options = {
     env: { HC_TERMINAL_ID: "1" },
     database: join(dir, "herdr-gigacode.sqlite3"),
+    defer: confirm => confirm(),
     write(path, data) { writes.push([path, data]); return true; },
     run(command, args) { calls.push([command, ...args]); return {}; },
   };
@@ -78,6 +79,65 @@ test("a visible prompt blocks until execution starts, even for a long tool call"
   emit("PostToolUse");
   emit("Stop");
   checkCore("working", "blocked", "working", "working", "done");
+});
+
+test("brief idle notices between tool calls never interrupt Working", needsSQLite, t => {
+  const { emit, idle, checkCore, options } = fixture(t);
+  const pending = [];
+  options.defer = confirm => pending.push(confirm);
+  emit("UserPromptSubmit");
+  // Later hooks can repeat the same state, even with missing or equal timestamps.
+  for (const name of ["PreToolUse", "PostToolUse", "UserPromptSubmit"]) {
+    const fields = name === "PreToolUse" ? {} : { timestamp: "2026-01-01T00:00:01.000Z" };
+    idle(fields);
+    emit(name, fields);
+  }
+  assert.equal(pending.length, 3);
+  for (const confirm of pending) confirm();
+  checkCore("working", "working", "working", "working");
+  idle();
+  emit("Stop");
+  pending.pop()();
+  checkCore("working", "working", "working", "working", "done");
+});
+
+test("only an unconfirmed idle notice waits, independently per terminal", needsSQLite, t => {
+  const { emit, idle, checkCore, options } = fixture(t);
+  let confirm;
+  options.defer = callback => { confirm = callback; };
+  emit("UserPromptSubmit");
+  idle();
+  checkCore("working");
+  options.env = { HC_TERMINAL_ID: "2" };
+  emit("UserPromptSubmit", { session_id: "b" });
+  confirm();
+  checkCore("working", "working", "idle");
+  idle({ session_id: "b" });
+  emit("Notification", { session_id: "b", notification_type: "permission_prompt" });
+  confirm();
+  idle({ session_id: "b" });
+  emit("PreToolUse", { session_id: "b" });
+  confirm();
+  idle({ session_id: "b" });
+  emit("PostToolUseFailure", { session_id: "b", is_interrupt: true });
+  confirm();
+  checkCore("working", "working", "idle", "blocked", "working", "idle");
+});
+
+test("pending idle reports cannot cross a reset or session exit", needsSQLite, t => {
+  const { emit, idle, checkCore, options } = fixture(t);
+  let confirm;
+  options.defer = callback => { confirm = callback; };
+  emit("UserPromptSubmit");
+  idle();
+  emit("SessionEnd");
+  emit("SessionStart", { session_id: "b" });
+  emit("UserPromptSubmit", { session_id: "b" });
+  confirm();
+  idle({ session_id: "b" });
+  emit("SessionEnd", { session_id: "b", reason: "clear" });
+  confirm();
+  checkCore("working", "clear", "idle", "working", "idle");
 });
 
 test("late tool hooks cannot restart a finished, failed or cancelled turn", needsSQLite, t => {
