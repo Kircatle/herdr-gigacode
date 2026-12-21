@@ -80,6 +80,98 @@ test("a visible prompt blocks until execution starts, even for a long tool call"
   checkCore("working", "blocked", "working", "working", "done");
 });
 
+test("late tool hooks cannot restart a finished, failed or cancelled turn", needsSQLite, t => {
+  const { emit, idle, checkCore } = fixture(t);
+  for (const end of ["Stop", "StopFailure", "idle"]) {
+    emit("UserPromptSubmit");
+    if (end === "idle") idle();
+    else emit(end);
+    for (const name of ["PreToolUse", "PostToolUse", "PostToolUseFailure"]) {
+      emit(name, { timestamp: "2026-01-01T00:00:05.000Z" });
+    }
+    emit("PostToolUseFailure", { is_interrupt: true });
+  }
+  emit("UserPromptSubmit");
+  checkCore("working", "done", "working", "error", "working", "idle", "working");
+});
+
+test("internal prompts such as suggested follow-ups do not start a user turn", t => {
+  const { emit, checkCore } = fixture(t);
+  emit("Stop");
+  for (const prompt_id of ["prompt_suggestion", "speculation", "forked_query", "side-query:helper"]) {
+    emit("UserPromptSubmit", { prompt_id });
+    emit("PreToolUse", { prompt_id });
+  }
+  emit("UserPromptSubmit", { prompt_id: "next" });
+  checkCore("done", "working");
+});
+
+test("a failed terminal write lets the next idle notice clear the spinner", needsSQLite, t => {
+  const { emit, idle, checkCore, options } = fixture(t);
+  emit("UserPromptSubmit");
+  const { write, run } = options;
+  options.write = () => false;
+  options.run = () => ({ stdout: "2 ttys001" });
+  emit("Stop");
+  Object.assign(options, { write, run });
+  idle();
+  checkCore("working", "idle");
+});
+
+test("idle repairs a lost final report only for the same still-busy core terminal", needsSQLite, t => {
+  const { emit, idle, checkCore, options } = fixture(t);
+  options.env.HC_TERMINAL_SOCKET = "/core/socket";
+  let current = { app: "gigacode", state: "working" };
+  let time = 1000;
+  const queries = [];
+  options.run = (cmd, args, opts) => {
+    queries.push([cmd, ...args, opts.env.HC_SOCKET]);
+    return { status: 0, stdout: JSON.stringify({ address: "1", state: "live", status: current, status_ms: time }) };
+  };
+  const returned = () => idle({ timestamp: new Date(2000).toISOString() });
+  emit("UserPromptSubmit");
+  emit("Stop");
+  returned();
+  checkCore("working", "done", "done");
+  assert.deepEqual(queries, [["hc", "get", "--json", "--", "1", "/core/socket"]]);
+  current.state = "done";
+  returned();
+  current.app = "other";
+  current.state = "working";
+  returned();
+  current.app = "gigacode";
+  time = 3000;
+  returned();
+  checkCore("working", "done", "done");
+  emit("UserPromptSubmit", { timestamp: new Date(3000).toISOString() });
+  returned();
+  emit("StopFailure", { timestamp: new Date(4000).toISOString() });
+  idle({ timestamp: new Date(5000).toISOString() });
+  checkCore("working", "done", "done", "working", "error", "error");
+});
+
+test("without SQLite only an older, active GigaCode status can be cleared on idle", t => {
+  const { dir, options, idle, emit, checkCore } = fixture(t);
+  options.database = dir;
+  options.env.HC_TERMINAL_SOCKET = "/core/socket";
+  const row = { address: "1", state: "live", status: { app: "gigacode", state: "working" }, status_ms: 1000 };
+  options.run = () => ({ status: 0, stdout: JSON.stringify(row) });
+  const fields = { timestamp: new Date(2000).toISOString() };
+  idle(fields);
+  row.status.state = "done";
+  idle(fields);
+  emit("PostToolUse", fields);
+  row.status.state = "working";
+  row.status_ms = 3000;
+  idle(fields);
+  row.status_ms = 1000;
+  row.address = "2";
+  idle(fields);
+  options.run = () => ({ status: 1, stdout: "" });
+  idle(fields);
+  checkCore("idle");
+});
+
 test("interruptions return to idle while old notifications and errors keep their status", needsSQLite, t => {
   const { emit, idle, checkCore } = fixture(t);
   idle();

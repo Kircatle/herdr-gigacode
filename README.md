@@ -91,6 +91,8 @@ Merge the `gigacode` entry from [programs.json](mods/herdr-gigacode/programs.jso
 
 GigaCode can run a `PermissionRequest` check even when no dialog opens. Herdr waits for the dialog notification before showing **Needs you**. After approval, `PreToolUse` switches the status back to **Working** when execution starts. If the CLI skips that event, the tool result can still restore **Working**.
 
+Once a turn ends, late tool results and internal follow-up suggestions leave the status alone. When the CLI returns to the input box, the hook can check the terminal's status with `hc get` and repeat a missed completion report. The check uses the local core socket. There is no timer that could mark a long-running task as finished.
+
 In Desktop, the hook sends an OSC 7501 escape sequence to the session's terminal. In Herdr TUI, it calls `herdr pane report-agent` and `herdr pane release-agent`. The TUI uses `idle` for completion and `blocked` for errors. The integration reports status only. It leaves commands, permissions and model responses unchanged and doesn't display usage limits.
 
 ## What the installer changes
@@ -117,8 +119,8 @@ The hook reads events from standard input. It exits immediately outside Herdr an
 - **GigaCode is missing from the menu.** Run `command -v gigacode` in the affected space. The launcher needs an executable on `PATH`. A shell alias alone won't work. If the menu uses `herdr-gigacode`, check that command too. Reopen the menu after a minute. Herdr reports configuration errors in `programs.error` next to `programs.json`.
 - **The tab briefly says Node.** The `herdr-gigacode` launcher identifies the tab before Node.js starts. Run it directly in a Desktop terminal or add `~/.local/bin` to `PATH` and rerun `sh run-node install.js --desktop-only` to update the menu. Running `gigacode` directly can show **Node** until the first `SessionStart` event.
 - **The CLI starts but the status doesn't change.** Check the hook list with `/hooks` in GigaCode. Hooks are disabled when `"disableAllHooks": true` is set or when the CLI runs with `--safe-mode` or `--bare`. If your organization restricts hooks, contact your administrator. Desktop terminals need `HC_TERMINAL_ID`. The TUI needs both `HERDR_PANE_ID` and `HERDR_SOCKET_PATH`.
-- **The progress indicator stays on after cancellation.** Some CLI versions skip the stop event. The hook uses the `idle_prompt` notification when available. Otherwise, the next prompt or exiting the CLI updates the status.
-- **Delayed notifications change the status.** Run `sh run-node -p "process.versions.sqlite"` from `mods/herdr-gigacode/`. If SQLite is unavailable, the hook still reports explicit events but skips `idle_prompt` and can't filter out old events.
+- **Working stays visible after a response or cancellation.** The hook uses `idle_prompt` as a fallback for a missing stop event. If the CLI sends neither event, the next prompt or exiting GigaCode updates the status. Reopening the Herdr window reconnects to the same terminal. To refresh a session that was already stuck before the update, reopen that GigaCode session from the CLI's session picker.
+- **Delayed notifications change the status.** Run `sh run-node -p "process.versions.sqlite"` from `mods/herdr-gigacode/`. Without SQLite, the hook can still use `hc get` to check a timestamped idle notification against the live terminal, but can't check the session history.
 
 ## Update or uninstall
 

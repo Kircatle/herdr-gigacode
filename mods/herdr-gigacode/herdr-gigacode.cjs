@@ -21,6 +21,10 @@ const STATES = Object.freeze({
 function eventState(event) {
   const name = event?.hook_event_name;
   if (event?.agent_id || typeof name !== "string" || !Object.hasOwn(STATES, name)) return;
+  // GigaCode can run internal queries after returning to the input box.
+  const prompt = event.prompt_id;
+  if (prompt === "prompt_suggestion" || prompt === "speculation" || prompt === "forked_query" ||
+      (typeof prompt === "string" && prompt.startsWith("side-query:"))) return;
   if (name === "Notification") {
     // PermissionRequest runs before the CLI decides whether it can show a
     // dialog. Only the prompt notification means it's waiting for a person.
@@ -53,7 +57,7 @@ function writeTTY(path, data) {
 function reportCore(state, write, run) {
   const fields = state === "clear" ? "state=clear" : `state=${state}:app=gigacode`;
   const data = `\x1b]7501;${fields}\x1b\\`;
-  if (write("/dev/tty", data)) return;
+  if (write("/dev/tty", data)) return true;
 
   // A detached hook may only have pipes. Look for the CLI's controlling tty.
   let pid = process.ppid;
@@ -63,10 +67,29 @@ function reportCore(state, write, run) {
     const row = stdout?.trim().match(/^(\d+)\s+(\S+)$/);
     if (!row) break;
     if (/^(ttys?\d+|pts\/\d+)$/.test(row[2])) {
-      write(`/dev/${row[2]}`, data);
-      break;
+      return write(`/dev/${row[2]}`, data);
     }
     pid = Number(row[1]);
+  }
+  return false;
+}
+
+// A successful tty write doesn't guarantee that core received the OSC record.
+// Check only the originating terminal and never replace a newer turn.
+function coreState(env, run, stamp) {
+  const time = Date.parse(stamp);
+  if (!env.HC_TERMINAL_ID || !env.HC_TERMINAL_SOCKET || !Number.isFinite(time)) return;
+  try {
+    const { status, stdout } = run("hc", ["get", "--json", "--", env.HC_TERMINAL_ID], {
+      env: { ...env, HC_SOCKET: env.HC_TERMINAL_SOCKET }, encoding: "utf8", timeout: 300,
+    });
+    if (status !== 0) return;
+    const row = JSON.parse(stdout);
+    if (row.address !== env.HC_TERMINAL_ID || row.state !== "live" || row.status?.app !== "gigacode" ||
+        !Number.isFinite(row.status_ms) || row.status_ms > time) return null;
+    return row.status.state;
+  } catch {
+    // A missing hc or an unreachable core cannot confirm a pending report.
   }
 }
 
@@ -78,9 +101,12 @@ function reportTui(state, env, run) {
   run(env.HERDR_BIN_PATH || "herdr", args, { stdio: "ignore", timeout: 1000 });
 }
 
-function publish(database, terminal, event, state, report) {
+const active = state => state === "working" || state === "blocked";
+
+function publish(database, terminal, event, state, report, current) {
   const { hook_event_name: name, session_id: session = null, timestamp: stamp = null } = event;
   const idleNotice = name === "Notification" && state === "idle";
+  const tool = name === "PreToolUse" || name === "PostToolUse" || name === "PostToolUseFailure";
   let db;
   let sent = false;
   try {
@@ -98,18 +124,30 @@ function publish(database, terminal, event, state, report) {
       if (name !== "SessionStart" && name !== "UserPromptSubmit") {
         if (session && last.session && session !== last.session) return;
         if (last.state === "clear" && name !== "SessionEnd") return;
+        // A tool may resume a blocked turn, but cannot start another one.
+        if (tool && !active(last.state)) return;
       }
     }
-    // An idle notice can signal interruption. Never let it dismiss Done or Error.
-    if (idleNotice && last?.state !== "working" && last?.state !== "blocked") return;
+    if (idleNotice && !active(last?.state)) {
+      // Preserve the result on idle, retrying it only if core still shows work.
+      if (!active(current(stamp))) return;
+      if (last?.state === "done" || last?.state === "error") state = last.state;
+    }
     db.prepare("INSERT OR REPLACE INTO latest (terminal, session, stamp, state) VALUES (?, ?, ?, ?)")
       .run(terminal, session, stamp, state);
     sent = true;
-    report(state);
+    // Roll back an undelivered Stop so idle_prompt can still end the turn.
+    if (report(state) === false) return;
     db.exec("COMMIT");
   } catch {
-    // Without a usable database, only explicit events can be trusted.
-    if (!sent && !idleNotice) report(state);
+    if (sent) return;
+    // Without SQLite, use the live status when available.
+    if (idleNotice && !active(current(stamp))) return;
+    if (tool) {
+      const live = current(stamp);
+      if (live !== undefined && !active(live)) return;
+    }
+    report(state);
   } finally {
     db?.close();
   }
@@ -136,7 +174,7 @@ function main({
 
   const event = read();
   const state = eventState(event);
-  if (state) publish(database, terminal, event, state, report);
+  if (state) publish(database, terminal, event, state, report, stamp => coreState(env, run, stamp));
 }
 
 module.exports = { STATES, main };
