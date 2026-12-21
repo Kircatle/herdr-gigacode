@@ -1,5 +1,7 @@
 # <img src="mods/herdr-gigacode/assets/herdr-gigacode/gigacode.svg" width="32" height="32" alt=""> GigaCode for Herdr
 
+> This is an **unofficial integration** of GigaCode CLI with Herdr.
+
 Launch **GigaCode CLI** from **+ → GigaCode** in Herdr Desktop. The tab shows when GigaCode is working. The **Agents** panel tells you when it needs permission or has finished a response.
 
 ![A GigaCode tab in Herdr with a prompt to add tests for route calculations in the Atlas project.](docs/screenshots/workspace.png)
