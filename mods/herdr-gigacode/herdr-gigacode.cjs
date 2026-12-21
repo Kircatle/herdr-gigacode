@@ -9,7 +9,7 @@ const { spawnSync } = require("node:child_process");
 const STATES = Object.freeze({
   SessionStart: "idle",
   UserPromptSubmit: "working",
-  PermissionRequest: "blocked",
+  PreToolUse: "working",
   PostToolUse: "working",
   PostToolUseFailure: "working",
   Notification: null,
@@ -22,6 +22,8 @@ function eventState(event) {
   const name = event?.hook_event_name;
   if (event?.agent_id || typeof name !== "string" || !Object.hasOwn(STATES, name)) return;
   if (name === "Notification") {
+    // PermissionRequest runs before the CLI decides whether it can show a
+    // dialog. Only the prompt notification means it's waiting for a person.
     switch (event.notification_type) {
       case "permission_prompt":
       case "elicitation_dialog": return "blocked";

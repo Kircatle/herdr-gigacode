@@ -51,9 +51,8 @@ Run `sh run-node --test` from `mods/herdr-gigacode/` to exercise simulated hook 
 | GigaCode event | Herdr status |
 | --- | --- |
 | `SessionStart` | `idle` unless the source is `compact`, which leaves the status alone |
-| `UserPromptSubmit`, `PostToolUse` | `working` |
+| `UserPromptSubmit`, `PreToolUse`, `PostToolUse` | `working` |
 | `PostToolUseFailure` | `idle` on interruption, otherwise `working` |
-| `PermissionRequest` | `blocked` |
 | `Notification` | `blocked` for `permission_prompt` or `elicitation_dialog`. Only accept `idle_prompt` after `working` or `blocked` |
 | `Stop`, `StopFailure` | `done` and `error` respectively |
 | `SessionEnd` | `idle` for a conversation reset, otherwise `clear` |
@@ -66,6 +65,7 @@ For Desktop, send OSC 7501 with `state=<status>:app=gigacode` to the controlling
 - If the installer reports an occupied mod folder, preserve it. Copy the new mod to a free name, change the palette entry's `args.name` in that copy to match, then check that folder. Preserve unrelated programs, hooks and settings.
 - Never map all Node.js processes or scripts named `cli.js` to GigaCode. Direct CLI launches may briefly show Node until `SessionStart`. Use the installed CLI version and its default hook timeout.
 - Ignore subagent events and events outside Herdr. Store only the latest identifiers, timestamp and status per terminal in SQLite. Reject stale events before updating the terminal under the same lock. Without SQLite, report explicit events and ignore idle notifications.
+- On upgrade, remove only the integration's own `PermissionRequest` command. Show **Needs you** on `permission_prompt` or `elicitation_dialog` notifications and resume **Working** at `PreToolUse`. Reload hooks in open sessions with `/hooks` or start a new session.
 
 ## Done when
 

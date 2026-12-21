@@ -82,12 +82,14 @@ Merge the `gigacode` entry from [programs.json](mods/herdr-gigacode/programs.jso
 | GigaCode event | herdr-core status |
 | --- | --- |
 | Session starts, resumes or resets with `/clear` | `idle` |
-| You send a prompt or GigaCode continues after a tool call | `working` |
-| GigaCode requests permission or input | `blocked` |
+| You send a prompt, a tool starts (`PreToolUse`) or GigaCode continues after a tool call | `working` |
+| GigaCode signals a permission or input dialog (`permission_prompt` or `elicitation_dialog`) | `blocked` |
 | A response finishes | `done` |
 | A response fails (`StopFailure`) | `error` |
 | A tool call is interrupted or the CLI returns to the prompt without a `Stop` event | `idle` |
 | The session ends | Status cleared |
+
+GigaCode can run a `PermissionRequest` check even when no dialog opens. Herdr waits for the dialog notification before showing **Needs you**. After approval, `PreToolUse` switches the status back to **Working** when execution starts. If the CLI skips that event, the tool result can still restore **Working**.
 
 In Desktop, the hook sends an OSC 7501 escape sequence to the session's terminal. In Herdr TUI, it calls `herdr pane report-agent` and `herdr pane release-agent`. The TUI uses `idle` for completion and `blocked` for errors. The integration reports status only. It leaves commands, permissions and model responses unchanged and doesn't display usage limits.
 
@@ -121,6 +123,8 @@ The hook reads events from standard input. It exits immediately outside Herdr an
 ## Update or uninstall
 
 **Update the integration.** Run `git pull --ff-only` in your checkout, then repeat the installation from `mods/herdr-gigacode/` with the same flags. For SSH, update both machines. To refresh just the Desktop icon and launcher, run `sh run-node install.js --desktop-only`. If you update GigaCode itself, you only need to reinstall the integration if the CLI's settings directory changes.
+
+The hook update removes the integration's old `PermissionRequest` command and adds `PreToolUse`. In an open GigaCode session, run `/hooks` to reload the settings or start a new session. CLI versions that don't report dialog notifications won't show **Needs you** for permission checks.
 
 **Upgrading from the Python version?** Run `sh run-node install.js` (or use `--hooks-only` on a remote host) and start a new GigaCode session. The installer updates the existing commands in place and keeps the SQLite history. The old script can stay on disk for sessions that are still open. The installer also removes the old `"timeout": 3` setting from this integration's hooks so each CLI version uses its own default.
 

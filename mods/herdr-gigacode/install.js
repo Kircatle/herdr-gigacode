@@ -130,6 +130,18 @@ function addHooks(files) {
   const runner = path.join(cli, "hooks", `${NAME}-node`);
   const script = path.join(cli, "hooks", `${NAME}.cjs`);
   const command = `/bin/sh ${quote(runner)} --no-warnings ${quote(script)}`;
+  const managed = hook => hook?.name === NAME && hook.type === "command";
+  // Retire the pre-dialog check without touching other permission handlers.
+  const checks = config.hooks.PermissionRequest;
+  if (Array.isArray(checks) && checks.length) {
+    config.hooks.PermissionRequest = checks.filter(group => {
+      if (!Array.isArray(group?.hooks) || !group.hooks.some(managed)) return true;
+      group.hooks = group.hooks.filter(hook => !managed(hook));
+      return group.hooks.length > 0;
+    });
+    if (!config.hooks.PermissionRequest.length) delete config.hooks.PermissionRequest;
+  }
+
   for (const name of Object.keys(STATES)) {
     if (config.hooks[name] === undefined) config.hooks[name] = [];
     const groups = config.hooks[name];
@@ -138,7 +150,7 @@ function addHooks(files) {
     for (const group of groups) {
       if (!Array.isArray(group?.hooks)) throw new Error(`Expected a hooks list in each ${name} group in ${file}`);
       for (const hook of group.hooks) {
-        if (hook?.name !== NAME || hook.type !== "command") continue;
+        if (!managed(hook)) continue;
         hook.command = command;
         // Older installs supplied 3 seconds, which some CLI versions interpreted as 3 ms.
         if (hook.timeout === 3) delete hook.timeout;

@@ -45,13 +45,39 @@ test("Desktop status follows the main session and preserves Done on idle notific
   emit("UserPromptSubmit");
   emit("SessionStart", { source: "compact" });
   emit("Stop", { agent_id: "child" });
-  emit("PermissionRequest");
+  emit("Notification", { notification_type: "permission_prompt" });
   emit("PostToolUse");
   emit("Stop");
   idle();
   emit("SessionEnd");
   idle();
   checkCore("idle", "working", "blocked", "working", "done", "clear");
+});
+
+test("a permission check without a dialog never asks for attention", t => {
+  const { emit, checkCore } = fixture(t);
+  emit("UserPromptSubmit");
+  // Old sessions can still invoke the hook before the CLI decides whether to ask.
+  emit("PermissionRequest");
+  emit("Stop");
+  checkCore("working", "done");
+});
+
+test("a visible prompt blocks until execution starts, even for a long tool call", needsSQLite, t => {
+  const { emit, checkCore } = fixture(t);
+  emit("UserPromptSubmit");
+  emit("PermissionRequest");
+  const prompt = { notification_type: "permission_prompt", timestamp: "2026-01-01T00:00:01.000Z" };
+  emit("Notification", prompt);
+  checkCore("working", "blocked");
+  emit("PreToolUse", { agent_id: "child" });
+  checkCore("working", "blocked");
+  emit("PreToolUse", { timestamp: "2026-01-01T00:00:02.000Z" });
+  emit("Notification", prompt);
+  checkCore("working", "blocked", "working");
+  emit("PostToolUse");
+  emit("Stop");
+  checkCore("working", "blocked", "working", "working", "done");
 });
 
 test("interruptions return to idle while old notifications and errors keep their status", needsSQLite, t => {
@@ -136,7 +162,7 @@ test("concurrent hook processes preserve the latest event and store no prompt te
   const { DatabaseSync } = require("node:sqlite");
   const server = join(dir, "socket");
   const env = { HERDR_PANE_ID: "1", HERDR_SOCKET_PATH: server, HERDR_BIN_PATH: "/usr/bin/true" };
-  const messages = ["UserPromptSubmit", "PermissionRequest", "PostToolUse", "Stop"];
+  const messages = ["UserPromptSubmit", "Notification", "PreToolUse", "PostToolUse", "Stop"];
   await Promise.all(messages.map(async (name, index) => {
     const child = spawn(process.execPath, ["--no-warnings", hook], { cwd: dir, env });
     const output = [];
@@ -144,6 +170,7 @@ test("concurrent hook processes preserve the latest event and store no prompt te
     child.stderr.on("data", b => output.push(b));
     child.stdin.end(JSON.stringify({
       hook_event_name: name, session_id: "s", timestamp: new Date(index * 1000).toISOString(),
+      notification_type: name === "Notification" ? "permission_prompt" : undefined,
       prompt: "private prompt", tool_response: "private result",
     }));
     const [code] = await once(child, "close");
@@ -155,7 +182,7 @@ test("concurrent hook processes preserve the latest event and store no prompt te
     const rows = db.prepare("SELECT * FROM latest").all();
     assert.equal(rows.length, 1);
     assert.deepEqual({ ...rows[0] }, {
-      terminal: `tui:${server}:1`, session: "s", stamp: "1970-01-01T00:00:03.000Z", state: "done",
+      terminal: `tui:${server}:1`, session: "s", stamp: "1970-01-01T00:00:04.000Z", state: "done",
     });
   } finally {
     db.close();

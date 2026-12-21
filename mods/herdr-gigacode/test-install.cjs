@@ -294,6 +294,29 @@ test("migration replaces legacy commands in place and removes only the old defau
   assert.match(install().stdout, /up to date/);
 });
 
+test("upgrade removes only our permission checks and registers tool start once", t => {
+  const { settings, install } = fixture(t);
+  const legacy = { type: "command", name: NAME, command: "/old/herdr-gigacode.cjs" };
+  const other = { type: "command", name: "policy", command: "true" };
+  const group = { matcher: "Shell", sequential: true, hooks: [other] };
+  write(settings, { hooks: {
+    PermissionRequest: [{ hooks: [legacy] }, { ...group, hooks: [legacy, other] }],
+    PreToolUse: [group],
+  } });
+  install("--hooks-only");
+  const { hooks } = read(settings);
+  assert.deepEqual(hooks.PermissionRequest, [group]);
+  assert.equal(hooks.PreToolUse.length, 2);
+  assert.deepEqual(hooks.PreToolUse[0], group);
+  assert.equal(hooks.PreToolUse[1].hooks[0].name, NAME);
+  assert.equal(hooks.Notification[0].hooks[0].name, NAME);
+  assert.match(install("--hooks-only").stdout, /up to date/);
+
+  write(settings, { hooks: { PermissionRequest: [{ hooks: [legacy] }] } });
+  install("--hooks-only");
+  assert.ok(!Object.hasOwn(read(settings).hooks, "PermissionRequest"));
+});
+
 test("dry run, merge, backups and repeat install preserve settings", t => {
   const { settings, profile, programs, install } = fixture(t);
   const old = { name: "existing", type: "command", command: "true" };
