@@ -44,7 +44,7 @@ Run `sh run-node --test` from `mods/herdr-gigacode/` to exercise simulated hook 
 - On launch, call `closeOverlay(props().overlay)` before `run("tab.new", { space: space?.id, argv: entry.run })`. Esc only closes the overlay. Consume both keys in the dialog.
 - Merge `programs.gigacode` from [programs.json](mods/herdr-gigacode/programs.json) into the profile. Copy the [icon](mods/herdr-gigacode/assets/herdr-gigacode/gigacode.svg) to `assets/herdr-gigacode/gigacode.svg` under the profile root. Preserve its colors with `tint` set to false.
 - When `~/.local/bin` is on `PATH` and the name is available, install the [launcher](mods/herdr-gigacode/herdr-gigacode) there. Use `herdr-gigacode` in `run` and `match`. The launcher reports `app=gigacode` over OSC 7501 before executing `gigacode` from `PATH`. Keep direct launch as the fallback and preserve custom commands.
-- Install the [hook](mods/herdr-gigacode/herdr-gigacode.cjs) alongside `herdr-gigacode-node`, a copy of `run-node`, in the CLI's hooks directory. Merge the nine command hooks below into `settings.json` under the name `herdr-gigacode`. Read JSON from stdin and keep stdout silent.
+- Install the [hook](mods/herdr-gigacode/herdr-gigacode.cjs) alongside `herdr-gigacode-node`, a copy of `run-node`, in the CLI's hooks directory. Merge the ten command hooks below into `settings.json` under the name `herdr-gigacode`. Read JSON from stdin and keep stdout silent.
 
 ### Status events
 
@@ -53,6 +53,7 @@ Run `sh run-node --test` from `mods/herdr-gigacode/` to exercise simulated hook 
 | `SessionStart` | `idle` unless the source is `compact`, which leaves the status alone |
 | `UserPromptSubmit`, `PreToolUse`, `PostToolUse` | `working` |
 | `PostToolUseFailure` | `idle` on interruption, otherwise `working` |
+| `PostToolBatch` | `working` after a completed group, or `idle` if all calls were cancelled and no other tool is running |
 | `Notification` | `blocked` for `permission_prompt` or `elicitation_dialog`. Only accept `idle_prompt` after `working` or `blocked` |
 | `Stop`, `StopFailure` | `done` and `error` respectively |
 | `SessionEnd` | `idle` for a conversation reset, otherwise `clear` |
@@ -66,6 +67,7 @@ For Desktop, send OSC 7501 with `state=<status>:app=gigacode` to the controlling
 - Never map all Node.js processes or scripts named `cli.js` to GigaCode. Direct CLI launches may briefly show Node until `SessionStart`. Use the installed CLI version and its default hook timeout.
 - For an active turn, defer `idle_prompt` by 600 ms outside the SQLite transaction. Discard it if another event updated that terminal or any tool is still running there. Track running tool IDs per terminal from `PreToolUse` through `PostToolUse` or `PostToolUseFailure`. Clear them on a new turn, stop, interruption or session reset. A new `PreToolUse` with an ID may resume work after an accepted `idle_prompt`. Report explicit stops and interruptions immediately.
 - Ignore internal suggestions, subagent events and events outside Herdr. A late tool event cannot restart a completed turn. Store only identifiers, the latest timestamp and status in SQLite. Reject stale events before updating the terminal under the same lock. On `idle_prompt`, retry a missed result if `hc get` confirms the same GigaCode terminal is still busy. Without SQLite, only accept idle notifications confirmed by the local core.
+- GigaCode may skip individual tool hooks when a question is cancelled. Use the final `tool_calls` in `PostToolBatch` to release the alert. Match calls by `tool_call_id` when available because the batch uses different `tool_use_id` values. Ignore dialog notifications after a final result and give the answer priority when its timestamp matches the notification.
 - On upgrade, remove only the integration's own `PermissionRequest` command. Show **Needs you** on `permission_prompt` or `elicitation_dialog` notifications and resume **Working** at `PreToolUse`. Reload hooks in open sessions with `/hooks` or start a new session.
 
 ## Done when

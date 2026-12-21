@@ -64,6 +64,87 @@ test("a permission check without a dialog never asks for attention", t => {
   checkCore("working", "done");
 });
 
+test("a question batch releases Needs you after the last answer, even without individual results", needsSQLite, t => {
+  const { emit, checkCore } = fixture(t);
+  const ask = { notification_type: "permission_prompt" };
+  const answered = { tool_name: "ask_user_question", tool_call_id: "q1", status: "success" };
+  const cancelled = { ...answered, tool_call_id: "q2", status: "cancelled" };
+  emit("UserPromptSubmit");
+  emit("Notification", ask);
+  emit("Notification", ask);
+  emit("PostToolBatch", { tool_calls: [] });
+  emit("PostToolBatch", { tool_calls: [answered, { status: "awaiting_approval" }] });
+  checkCore("working", "blocked", "blocked");
+  emit("PostToolBatch", { tool_calls: [answered, cancelled] });
+  emit("Notification", { notification_type: "elicitation_dialog" });
+  emit("PostToolBatch", { agent_id: "child", tool_calls: [answered] });
+  emit("PostToolBatch", { session_id: "other", tool_calls: [answered] });
+  checkCore("working", "blocked", "blocked", "working", "blocked");
+  emit("PostToolBatch", { tool_calls: [cancelled] });
+  emit("Notification", ask);
+  emit("PostToolBatch", { tool_calls: [answered] });
+  checkCore("working", "blocked", "blocked", "working", "blocked", "idle");
+});
+
+test("late dialogs cannot reopen a completed turn or overtake an answer at the same timestamp", needsSQLite, t => {
+  const { emit, idle, checkCore } = fixture(t);
+  const timestamp = "2026-01-01T00:00:01.000Z";
+  const dialog = { notification_type: "permission_prompt", timestamp };
+  emit("UserPromptSubmit");
+  emit("Notification", dialog);
+  emit("PreToolUse", { timestamp });
+  emit("PostToolUse", { timestamp });
+  emit("Notification", dialog);
+  checkCore("working", "blocked", "working", "working");
+  emit("Stop", { timestamp });
+  emit("Notification", { notification_type: "elicitation_dialog" });
+  emit("PostToolBatch", { tool_calls: [{ status: "cancelled" }] });
+  idle();
+  emit("Notification", { ...dialog, timestamp: "2026-01-01T00:00:02.000Z" });
+  emit("UserPromptSubmit");
+  emit("Notification", dialog);
+  emit("StopFailure");
+  emit("Notification", dialog);
+  checkCore("working", "blocked", "working", "working", "done", "working", "blocked", "error");
+});
+
+test("a cancelled question leaves an unrelated running shell working", needsSQLite, t => {
+  const { emit, idle, checkCore } = fixture(t);
+  emit("UserPromptSubmit");
+  emit("PreToolUse", { tool_use_id: "toolu_shell", tool_call_id: "shell" });
+  emit("Notification", { notification_type: "permission_prompt" });
+  emit("PostToolBatch", { tool_calls: [{ tool_call_id: "q", status: "cancelled" }] });
+  idle();
+  checkCore("working", "working", "blocked", "working");
+  emit("PostToolUse", { tool_use_id: "toolu_shell", tool_call_id: "shell" });
+  idle();
+  checkCore("working", "working", "blocked", "working", "working", "idle");
+});
+
+test("without a batch event, returning to the prompt releases only the dialog", needsSQLite, t => {
+  const { emit, idle, checkCore } = fixture(t);
+  const shell = { tool_use_id: "shell" };
+  emit("UserPromptSubmit");
+  emit("PreToolUse", shell);
+  emit("Notification", { notification_type: "elicitation_dialog" });
+  idle();
+  idle();
+  checkCore("working", "working", "blocked", "working");
+  emit("PostToolUse", shell);
+  emit("Stop");
+  checkCore("working", "working", "blocked", "working", "working", "done");
+});
+
+test("a finished batch releases tool IDs when the CLI missed the individual result", needsSQLite, t => {
+  const { emit, idle, checkCore } = fixture(t);
+  emit("UserPromptSubmit");
+  emit("PreToolUse", { tool_use_id: "toolu_q", tool_call_id: "q" });
+  emit("Notification", { notification_type: "permission_prompt" });
+  emit("PostToolBatch", { tool_calls: [{ tool_use_id: "q", tool_call_id: "q", status: "success" }] });
+  idle();
+  checkCore("working", "working", "blocked", "working", "idle");
+});
+
 test("a visible prompt blocks until execution starts, even for a long tool call", needsSQLite, t => {
   const { emit, checkCore } = fixture(t);
   emit("UserPromptSubmit");
@@ -281,6 +362,23 @@ test("without SQLite only an older, active GigaCode status can be cleared on idl
   idle(fields);
   options.run = () => ({ status: 1, stdout: "" });
   idle(fields);
+  checkCore("idle");
+});
+
+test("without SQLite a batch can release a live question but not overwrite a completed turn", t => {
+  const { dir, options, emit, checkCore } = fixture(t);
+  options.database = dir;
+  options.env.HC_TERMINAL_SOCKET = "/core/socket";
+  const row = { address: "1", state: "live", status: { app: "gigacode", state: "blocked" }, status_ms: 1000 };
+  const timestamp = new Date(2000).toISOString();
+  const batch = () => emit("PostToolBatch", { timestamp, tool_calls: [{ status: "cancelled" }] });
+  options.run = () => ({ status: 0, stdout: JSON.stringify(row) });
+  batch();
+  row.status.state = "done";
+  emit("Notification", { timestamp, notification_type: "permission_prompt" });
+  batch();
+  options.run = () => ({ status: 1 });
+  batch();
   checkCore("idle");
 });
 

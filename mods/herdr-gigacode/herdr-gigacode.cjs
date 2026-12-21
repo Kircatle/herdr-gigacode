@@ -15,6 +15,7 @@ const STATES = Object.freeze({
   PreToolUse: "working",
   PostToolUse: "working",
   PostToolUseFailure: "working",
+  PostToolBatch: "working",
   Notification: null,
   Stop: "done",
   StopFailure: "error",
@@ -41,6 +42,14 @@ function eventState(event) {
   if (name === "SessionStart" && event.source === "compact") return;
   if (name === "SessionEnd" && event.reason === "clear") return "idle";
   if (name === "PostToolUseFailure" && event.is_interrupt) return "idle";
+  if (name === "PostToolBatch") {
+    // Cancelling a question before execution skips the individual tool hooks.
+    // GigaCode continues with the results unless the whole batch was cancelled.
+    const calls = event.tool_calls;
+    if (!Array.isArray(calls) || !calls.length ||
+        !calls.every(call => ["success", "error", "cancelled"].includes(call?.status))) return;
+    if (calls.every(call => call.status === "cancelled")) return "idle";
+  }
   return STATES[name];
 }
 
@@ -106,11 +115,17 @@ function reportTui(state, env, run) {
 
 const active = state => state === "working" || state === "blocked";
 
+// PostToolBatch uses the original call ID, not the per-invocation toolu_ ID.
+function callId(tool) {
+  return [tool.tool_call_id, tool.tool_use_id].find(id => typeof id === "string" && id) ?? "";
+}
+
 function publish({ database, terminal, event, state, report, current }, pending) {
   const { hook_event_name: name, session_id: session = null, timestamp: stamp = null } = event;
   const idleNotice = name === "Notification" && state === "idle";
   const tool = name === "PreToolUse" || name === "PostToolUse" || name === "PostToolUseFailure";
-  const toolId = [event.tool_use_id, event.tool_call_id].find(id => typeof id === "string" && id) ?? "";
+  const batch = name === "PostToolBatch";
+  const toolId = callId(event);
   let db;
   let sent = false;
   try {
@@ -134,14 +149,32 @@ function publish({ database, terminal, event, state, report, current }, pending)
       if (name !== "SessionStart" && name !== "UserPromptSubmit") {
         if (session && last.session && session !== last.session) return;
         if (last.state === "clear" && name !== "SessionEnd") return;
+        // Dialog notifications run asynchronously. A finished turn stays
+        // settled, and an answer wins a timestamp tie with its question.
+        if (state === "blocked" && !active(last.state) && last.state !== "idle_prompt") return;
+        if (state === "blocked" && stamp && stamp === last.stamp && last.state === "working") return;
         // A retry can start after the prompt has already appeared between
         // calls. Only a new invocation can resume it, never a late result.
         const retry = last.state === "idle_prompt" && name === "PreToolUse" && toolId !== "";
         if (tool && !active(last.state) && !retry) return;
       }
     }
+    const running = () => db.prepare("SELECT 1 FROM running_tools WHERE terminal=?").get(terminal);
+    if (batch) {
+      if (!active(last?.state)) return;
+      const finish = db.prepare("DELETE FROM running_tools WHERE terminal=? AND id=?");
+      for (const call of event.tool_calls) {
+        const id = callId(call);
+        if (id) finish.run(terminal, id);
+      }
+      if (state === "idle" && running()) state = "working";
+    }
     if (idleNotice && !pending && (!last || active(last.state))) return { rowid: last?.rowid };
-    if (idleNotice && db.prepare("SELECT 1 FROM running_tools WHERE terminal=?").get(terminal)) return;
+    if (idleNotice && running()) {
+      if (last?.state !== "blocked") return;
+      // The dialog closed, but a different tool may still be executing.
+      state = "working";
+    }
     if (idleNotice && !active(last?.state)) {
       // Preserve the result on idle, retrying it only if core still shows work.
       if (!active(current(stamp))) return;
@@ -160,7 +193,7 @@ function publish({ database, terminal, event, state, report, current }, pending)
     // Release finished tools even if the tty write failed. Leave the last
     // delivered status intact so idle_prompt can still repair a missed Stop.
     if (report(state) !== false) {
-      const fallback = idleNotice && (active(last?.state) || last?.state === "idle_prompt");
+      const fallback = idleNotice && state === "idle" && (active(last?.state) || last?.state === "idle_prompt");
       db.prepare("INSERT OR REPLACE INTO latest (terminal, session, stamp, state) VALUES (?, ?, ?, ?)")
         .run(terminal, session, stamp, fallback ? "idle_prompt" : state);
     }
@@ -170,9 +203,9 @@ function publish({ database, terminal, event, state, report, current }, pending)
     // Without SQLite, use the live status when available.
     if (idleNotice && !pending) return {};
     if (idleNotice && !active(current(stamp))) return;
-    if (tool) {
+    if (tool || batch || state === "blocked") {
       const live = current(stamp);
-      if (live !== undefined && !active(live)) return;
+      if ((batch || live !== undefined) && !active(live)) return;
     }
     report(state);
   } finally {

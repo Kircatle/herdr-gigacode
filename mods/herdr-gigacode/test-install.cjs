@@ -310,6 +310,7 @@ test("upgrade removes only our permission checks and registers tool start once",
   assert.deepEqual(hooks.PreToolUse[0], group);
   assert.equal(hooks.PreToolUse[1].hooks[0].name, NAME);
   assert.equal(hooks.Notification[0].hooks[0].name, NAME);
+  assert.equal(hooks.PostToolBatch[0].hooks[0].name, NAME);
   assert.match(install("--hooks-only").stdout, /up to date/);
 
   write(settings, { hooks: { PermissionRequest: [{ hooks: [legacy] }] } });
